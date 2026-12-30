@@ -20,6 +20,7 @@ const SERVICE_ID = PACKAGE_ID + '.Service';
 const LEGACY = process.argv.indexOf('--legacy') >= 0;
 const version = String(pkg.version || '1.0.0').replace(/[^0-9.].*$/, '') || '1.0.0';
 
+if (JSON.parse(fs.readFileSync(path.join(dist, 'build.json'), 'utf8')).version !== version) throw new Error('inna wersja w appinfo.json i package.json');
 const config = `<?xml version="1.0" encoding="UTF-8"?>
 <widget xmlns:tizen="http://tizen.org/ns/widgets" xmlns="http://www.w3.org/ns/widgets" id="https://github.com/amaremusica/stremio-lektor-tv" version="${version}" viewmodes="maximized">
     <access origin="*" subdomains="true"></access>
