@@ -37131,7 +37131,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2026-12-30T14:55:13.560Z";
+  var BUILD = "2026-12-30T15:00:32.763Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {
