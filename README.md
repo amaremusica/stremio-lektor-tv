@@ -15,3 +15,7 @@ Zmieniona kopia programu [Stremio Kai 7M](https://github.com/moahmmed597/7M-Sams
 
 ## Budowanie
 `npm install --ignore-scripts`, potem `npm run build`. Wynik trafia do `dist/`.
+
+## Dolby 5.1 z lektorem w głośniku centralnym
+
+Od wersji 0.2.0 aplikacja może brać film z domowego serwera lektora, który wmiksowuje głos w kanał centralny i oddaje Dolby Digital 5.1. Adres serwera wpisuje się na stronie ustawień (port 8099). Bez serwera wszystko działa jak dotąd, w stereo.

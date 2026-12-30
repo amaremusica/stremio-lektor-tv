@@ -20,6 +20,7 @@ import { avatar, switchProfile, createProfile, checkPin, pinDialog, showPicker, 
 import { t } from '../lib/i18n.js';
 import * as phone from '../lib/phone.js';
 import * as lektor from '../lektor/stremio.js';
+import * as serwer51 from '../lektor/serwer51.js';
 import * as backup from '../lib/backup.js';
 import * as theme from '../lib/theme.js';
 import * as tracker from '../api/tracker.js';
@@ -1527,6 +1528,12 @@ export function SettingsView() {
       );
       const lekRow = row('Głos, szybkość i głośność', 'Otwórz ten adres na telefonie w domowym Wi-Fi', '…', null);
       body.appendChild(lekRow);
+      const serRow = row('Serwer 5.1', 'Lektor w głośniku centralnym i film w Dolby 5.1. Adres zmienisz na stronie powyżej', '…', null);
+      body.appendChild(serRow);
+      serwer51.sprawdz().then((ok) => {
+        const x = serwer51.stan();
+        serRow.querySelector('.value').textContent = ok ? 'działa  ·  ' + x.adres : 'nie działa, film gra w stereo';
+      });
       lektor
         .stan()
         .then((x) => (lekRow.querySelector('.value').textContent = x.adres + (x.gotowy ? '' : '  ·  PIN ' + x.pin)))

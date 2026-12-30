@@ -524,9 +524,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       "use strict";
 
       var store = require_shared_store();
-      var create3 = Object.create || Object;
+      var create4 = Object.create || Object;
       module.exports = function (key5, value) {
-        return store[key5] || (store[key5] = value || create3(null));
+        return store[key5] || (store[key5] = value || create4(null));
       };
     }
   });
@@ -1734,7 +1734,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         return _NullProtoObject();
       };
       hiddenKeys[IE_PROTO] = true;
-      module.exports = Object.create || function create3(O, Properties) {
+      module.exports = Object.create || function create4(O, Properties) {
         var result2;
         if (O !== null) {
           EmptyConstructor[PROTOTYPE] = anObject(O);
@@ -1755,7 +1755,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       var fails = require_fails();
       var isCallable = require_is_callable();
       var isObject = require_is_object();
-      var create3 = require_object_create();
+      var create4 = require_object_create();
       var getPrototypeOf = require_object_get_prototype_of();
       var defineBuiltIn = require_define_built_in();
       var wellKnownSymbol = require_well_known_symbol();
@@ -1776,7 +1776,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         var test = {};
         return IteratorPrototype[ITERATOR].call(test) !== test;
       });
-      if (NEW_ITERATOR_PROTOTYPE) IteratorPrototype = {};else if (IS_PURE) IteratorPrototype = create3(IteratorPrototype);
+      if (NEW_ITERATOR_PROTOTYPE) IteratorPrototype = {};else if (IS_PURE) IteratorPrototype = create4(IteratorPrototype);
       if (!isCallable(IteratorPrototype[ITERATOR])) {
         defineBuiltIn(IteratorPrototype, ITERATOR, function () {
           return this;
@@ -1825,7 +1825,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       "use strict";
 
       var IteratorPrototype = require_iterators_core().IteratorPrototype;
-      var create3 = require_object_create();
+      var create4 = require_object_create();
       var createPropertyDescriptor = require_create_property_descriptor();
       var setToStringTag = require_set_to_string_tag();
       var Iterators = require_iterators();
@@ -1834,7 +1834,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       };
       module.exports = function (IteratorConstructor, NAME, next, ENUMERABLE_NEXT) {
         var TO_STRING_TAG = NAME + " Iterator";
-        IteratorConstructor.prototype = create3(IteratorPrototype, {
+        IteratorConstructor.prototype = create4(IteratorPrototype, {
           next: createPropertyDescriptor(+!ENUMERABLE_NEXT, next)
         });
         setToStringTag(IteratorConstructor, TO_STRING_TAG, false, true);
@@ -2595,14 +2595,14 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       "use strict";
 
       var wellKnownSymbol = require_well_known_symbol();
-      var create3 = require_object_create();
+      var create4 = require_object_create();
       var defineProperty = require_object_define_property().f;
       var UNSCOPABLES = wellKnownSymbol("unscopables");
       var ArrayPrototype = Array.prototype;
       if (ArrayPrototype[UNSCOPABLES] === void 0) {
         defineProperty(ArrayPrototype, UNSCOPABLES, {
           configurable: true,
-          value: create3(null)
+          value: create4(null)
         });
       }
       module.exports = function (key5) {
@@ -13521,6 +13521,52 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     });
     return L.sentences(list5);
   }
+  function plynnosc(video) {
+    var last2 = null;
+    var n = 0;
+    var suma = {
+      zaciecia: 0,
+      ms: 0
+    };
+    var t2 = setInterval(function () {
+      var v = video();
+      var now = Date.now();
+      if (!v || v.isAVPlay || v.paused || v.seeking || v.ended || v.readyState < 1) {
+        last2 = null;
+        return;
+      }
+      if (last2 && last2.v === v) {
+        var brak = now - last2.at - (v.currentTime - last2.pos) * 1e3 / (v.playbackRate || 1);
+        if (brak > 400) suma.zaciecia++;
+        suma.ms += brak;
+      }
+      last2 = {
+        v: v,
+        at: now,
+        pos: v.currentTime
+      };
+      if (++n % 20) return;
+      var zapas = 0;
+      for (var i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.1) zapas = Math.max(zapas, v.buffered.end(i) - v.currentTime);
+      var q2 = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : {};
+      send2({
+        film: Math.round(v.currentTime),
+        zaciecia: suma.zaciecia,
+        ms: Math.round(suma.ms),
+        zapas: Math.round(zapas),
+        klatki: q2.droppedVideoFrames || 0,
+        z: q2.totalVideoFrames || 0,
+        obraz: v.videoWidth + "x" + v.videoHeight
+      });
+      suma = {
+        zaciecia: 0,
+        ms: 0
+      };
+    }, 1e3);
+    return function () {
+      return clearInterval(t2);
+    };
+  }
   function create(o) {
     var on2 = settings().lektor !== false;
     var run3 = null;
@@ -13533,6 +13579,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     var imie = "Marek";
     var said = "";
     var dead = false;
+    var brak = "";
     function say(t2, ms) {
       if (said === t2) return;
       said = t2;
@@ -13555,6 +13602,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       if (k !== setKey && s.ustawienia) {
         setKey = k;
         L.apply(u);
+        if (o.video.serwer51) o.video.ustawienia(u);
         if (run3) run3.refresh();
       }
       if (u.mowa && u.mowa !== mowa) {
@@ -13585,14 +13633,19 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     function tick() {
       if (dead || !on2) return;
       var v = o.video;
-      if (v.isAVPlay) return say("Lektor działa tylko w zwykłym odtwarzaczu (HTML5). Zmień go w ustawieniach.", 7e3);
-      if (v.readyState < 1 || v.paused && !run3) return;
+      var s51 = v.serwer51;
+      if (v.isAVPlay && !s51) return say("Lektor działa tylko w zwykłym odtwarzaczu (HTML5). Zmień go w ustawieniach.", 7e3);
+      if (!s51 && (v.readyState < 1 || v.paused && !run3)) return;
       ask();
       if (!ready2) return;
       var cues = o.renderer.timeline();
       if (!o.polish() || !cues.length) {
-        if (run3) stop4();
+        if (run3) {
+          stop4();
+          if (s51) v.zdania([]);
+        }
         var n = o.listed();
+        if (s51 && n === 0 && brak !== v.src) v.zdania([]), brak = v.src;
         if (n === 0 && v.currentTime > 5) say("Lektor: nie ma polskich napisów do tego filmu", 6e3);
         return;
       }
@@ -13605,19 +13658,38 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       };
       var ss = zdania(cues, off);
       if (!ss.length) return say("Lektor: te napisy są puste");
-      voice = window.LektorGlos(BASE3, function (e) {
-        return send2({
-          glos: e
+      if (s51) {
+        v.zdania(ss.map(function (x) {
+          return {
+            s: Math.round(x.s * 1e3) / 1e3,
+            t: x.t
+          };
+        }));
+        voice = {
+          reset: function reset() {}
+        };
+        run3 = {
+          refresh: function refresh() {},
+          stop: function stop() {}
+        };
+      } else {
+        voice = window.LektorGlos(BASE3, function (e) {
+          return send2({
+            glos: e
+          });
         });
-      });
-      run3 = L.start(v, ss, voice, send2, function () {
-        return v.seeking;
-      });
+        run3 = L.start(v, ss, voice, send2, function () {
+          return v.seeking;
+        });
+      }
       if (settings().lektorNapisy !== true) o.box.style.visibility = "hidden";
       said = "";
       say("Lektor: " + imie + " (" + ss.length + " zdań)");
     }
     var timer2 = setInterval(tick, 500);
+    var koniec = plynnosc(function () {
+      return o.video;
+    });
     return {
       toggle: function toggle() {
         on2 = !on2;
@@ -13626,6 +13698,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         });
         said = "";
         stop4();
+        if (o.video.serwer51) o.video.lektor(on2);
         if (!on2) return toast("Lektor wyłączony");
         asked = 0;
         if (o.polish()) return toast("Lektor włączony");
@@ -13641,6 +13714,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       destroy: function destroy() {
         dead = true;
         clearInterval(timer2);
+        koniec();
         stop4();
       }
     };
@@ -16048,6 +16122,421 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     return api2;
   }
 
+  // src/js/lektor/serwer51.js
+  var GLOS = "http://127.0.0.1:8098";
+  var adres = "";
+  var dziala = false;
+  var gotowy = function gotowy() {
+    return dziala;
+  };
+  var stan2 = function stan2() {
+    return {
+      adres: adres,
+      dziala: dziala
+    };
+  };
+  function pytaj(url2, body, ms) {
+    return new Promise(function (ok, zle) {
+      var t2 = setTimeout(function () {
+        return zle(new Error("serwer nie odpowiada"));
+      }, ms || 15e3);
+      fetch(url2, body === void 0 ? {} : {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/plain"
+        },
+        body: body
+      }).then(function (r) {
+        return r.json().then(function (j) {
+          if (r.ok) return ok(j);
+          var e = new Error(j.blad || "błąd " + r.status);
+          e.status = r.status;
+          zle(e);
+        });
+      }).catch(function (e) {
+        return zle(e instanceof TypeError ? new Error("serwer nie odpowiada") : e);
+      }).then(function () {
+        return clearTimeout(t2);
+      });
+    });
+  }
+  function sprawdz() {
+    return pytaj(GLOS + "/stan", void 0, 4e3).then(function (s) {
+      adres = s.serwer || "";
+      if (!adres) throw new Error("brak");
+      return pytaj(adres + "/", void 0, 4e3);
+    }).then(function (x) {
+      return dziala = !!x.lektor51;
+    }).catch(function () {
+      return dziala = false;
+    });
+  }
+  function pilnuj() {
+    sprawdz();
+    setInterval(function () {
+      return !document.hidden && sprawdz();
+    }, 1e4);
+  }
+  function create3(av, o) {
+    var S = adres;
+    var log2 = o.log || function () {};
+    var nasluch = {};
+    var url2 = "";
+    var film = null;
+    var ses = null;
+    var nr = 0;
+    var chce = false;
+    var otwieram = false;
+    var pierwszy = true;
+    var cel = 0;
+    var sciezka = null;
+    var zdania2 = null;
+    var ust = null;
+    var _lektor = settings().lektor !== false;
+    var blad = null;
+    var proby = 0;
+    var skokDo = null;
+    var wTrakcie = {};
+    var pytam = false;
+    var cisza = 0;
+    function emit(type) {
+      (nasluch[type] || []).slice().forEach(function (f) {
+        try {
+          f.call(w, {
+            type: type,
+            target: w
+          });
+        } catch (e) {
+          log2({
+            odtwarzacz: type,
+            blad: String(e && e.message)
+          });
+        }
+      });
+    }
+    function zamknijSesje() {
+      if (!ses) return;
+      pytaj(S + "/sesja/" + ses.id + "/koniec", "", 5e3).catch(function () {});
+      ses = null;
+    }
+    var teraz = function teraz() {
+      return otwieram ? cel : ses ? ses.od + av.currentTime : av.currentTime;
+    };
+    function gra(adresFilmu, sek) {
+      skokDo = sek;
+      av.autoplay = chce;
+      av.src = adresFilmu;
+    }
+    function wprost(sek, czemu) {
+      zamknijSesje();
+      if (czemu) {
+        log2({
+          serwer: czemu
+        });
+        toast("Serwer lektora: " + czemu + ". Film gra bez lektora.", 7e3);
+      }
+      gra(url2, sek);
+    }
+    function otworz(sek) {
+      var moj = ++nr;
+      otwieram = true;
+      cel = Math.max(0, sek);
+      blad = null;
+      av.removeAttribute("src");
+      zamknijSesje();
+      emit(pierwszy ? "loadstart" : "seeking");
+      emit("waiting");
+      var potrzebny = function potrzebny() {
+        return _lektor || film && film.powod && film.koder;
+      };
+      Promise.resolve(film || _lektor ? null : pytaj(S + "/film", JSON.stringify({
+        url: url2
+      }), 2e4).then(function (f) {
+        return moj === nr && (film = f);
+      })).then(function () {
+        if (moj !== nr) return;
+        if (!potrzebny()) return wprost(cel);
+        var start5 = Date.now();
+        return pytaj(S + "/sesja", JSON.stringify({
+          url: url2,
+          od: cel,
+          sciezka: sciezka,
+          czekaj: _lektor && !zdania2,
+          zdania: _lektor ? zdania2 || void 0 : [],
+          ust: ust
+        }), 45e3).then(function (s) {
+          if (moj !== nr) return pytaj(S + "/sesja/" + s.id + "/koniec", "", 5e3).catch(function () {});
+          ses = s;
+          film = Object.assign({}, film, s);
+          sciezka = s.sciezka;
+          log2({
+            serwer: "film",
+            od: Math.round(s.od),
+            ms: Date.now() - start5,
+            obraz: s.przelicza ? s.powod : "bez zmian"
+          });
+          gra(S + s.adres, null);
+        });
+      }).catch(function (e) {
+        return moj === nr && wprost(cel, e.message);
+      });
+    }
+    function otwarty() {
+      if (!otwieram) return;
+      var gdzie = skokDo;
+      skokDo = null;
+      otwieram = false;
+      if (gdzie > 1) av.currentTime = gdzie;
+      if (pierwszy) {
+        pierwszy = false;
+        start4 = Date.now();
+        emit("loadedmetadata");
+        emit("loadeddata");
+      } else {
+        emit("seeked");
+        emit("timeupdate");
+      }
+    }
+    var start4 = 0;
+    function awaria() {
+      var gdzie = teraz();
+      var e = av.error;
+      if (!ses) {
+        otwieram = false;
+        blad = e;
+        return emit("error");
+      }
+      log2({
+        serwer: "odtwarzacz przerwał",
+        blad: e && e.message,
+        przy: Math.round(gdzie)
+      });
+      if (proby++ < 1) return otworz(gdzie);
+      otwieram = true;
+      cel = gdzie;
+      nr++;
+      wprost(gdzie, "telewizor nie odtworzył strumienia");
+    }
+    ["play", "playing", "pause", "waiting", "canplay", "timeupdate", "ended", "seeking", "seeked", "loadedmetadata", "error"].forEach(function (type) {
+      return av.addEventListener(type, function () {
+        if (type === "loadedmetadata") return otwarty();
+        if (type === "error") return awaria();
+        if (otwieram) return;
+        emit(type);
+      });
+    });
+    function dosylaj(s, p) {
+      if (wTrakcie[p.k]) return;
+      wTrakcie[p.k] = 1;
+      var koniec = function koniec() {
+        return delete wTrakcie[p.k];
+      };
+      fetch(GLOS + "/glos", {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/plain"
+        },
+        body: JSON.stringify({
+          t: p.t
+        })
+      }).then(function (r) {
+        return r.ok ? r.blob() : null;
+      }).catch(function () {
+        return null;
+      }).then(function (b) {
+        p.n = (p.n || 0) + 1;
+        return fetch(S + "/sesja/" + s.id + "/glos?k=" + p.k, {
+          method: "POST",
+          headers: {
+            "Content-Type": "text/plain"
+          },
+          body: b || ""
+        });
+      }).then(koniec, koniec);
+    }
+    var zegar = setInterval(function () {
+      var s = ses;
+      if (!s || pytam) return;
+      pytam = true;
+      var dane = {
+        poz: teraz()
+      };
+      if (ust) dane.ust = ust;
+      pytaj(S + "/sesja/" + s.id, JSON.stringify(dane), 5e3).then(function (x) {
+        cisza = 0;
+        if (s !== ses) return;
+        if (x.blad) throw Object.assign(new Error(x.blad), {
+          status: 500
+        });
+        w.stanSerwera = x;
+        x.potrzebne.forEach(function (p) {
+          return dosylaj(s, p);
+        });
+      }).catch(function (e) {
+        if (s !== ses || otwieram) return;
+        cisza++;
+        if (!e.status && cisza < 6) return;
+        cisza = 0;
+        if (proby++ < 2) otworz(teraz());else {
+          var gdzie = teraz();
+          nr++;
+          otwieram = true;
+          cel = gdzie;
+          wprost(gdzie, e.message);
+        }
+      }).then(function () {
+        return pytam = false;
+      });
+    }, 1e3);
+    var w = Object.create(av);
+    Object.assign(w, {
+      serwer51: true,
+      stanSerwera: null,
+      addEventListener: function addEventListener(type, f) {
+        return (nasluch[type] = nasluch[type] || []).push(f);
+      },
+      removeEventListener: function removeEventListener(type, f) {
+        return nasluch[type] = (nasluch[type] || []).filter(function (x) {
+          return x !== f;
+        });
+      },
+      play: function play() {
+        chce = true;
+        av.autoplay = true;
+        if (otwieram && !av.src) return Promise.resolve();
+        return av.play();
+      },
+      pause: function pause() {
+        chce = false;
+        av.autoplay = false;
+        if (otwieram) {
+          av.pause();
+          return emit("pause");
+        }
+        av.pause();
+      },
+      load: function load() {},
+      removeAttribute: function removeAttribute(n) {
+        if (n !== "src") return;
+        nr++;
+        otwieram = false;
+        url2 = "";
+        zamknijSesje();
+        av.removeAttribute("src");
+      },
+      audioTrackList: function audioTrackList() {
+        return ses ? ses.dzwiek.map(function (x, i) {
+          return {
+            language: x.jezyk,
+            label: x.opis,
+            codec: x.kodek,
+            channels: x.kanaly,
+            sampleRate: 0,
+            enabled: i === sciezka
+          };
+        }) : av.audioTrackList();
+      },
+      selectAudio: function selectAudio(i) {
+        sciezka = i;
+        if (!ses && !otwieram) return av.selectAudio(i);
+        otworz(teraz());
+        return true;
+      },
+      textTrackList: function textTrackList() {
+        return ses ? [] : av.textTrackList();
+      },
+      selectText: function selectText(i) {
+        return ses ? false : av.selectText(i);
+      },
+      // --- dla lektora ---
+      zdania: function zdania(z) {
+        zdania2 = z;
+        if (ses) pytaj(S + "/sesja/" + ses.id, JSON.stringify({
+          zdania: z
+        }), 8e3).catch(function () {});
+      },
+      ustawienia: function ustawienia(u) {
+        return ust = u;
+      },
+      lektor: function lektor(on2) {
+        if (_lektor === on2) return;
+        _lektor = on2;
+        if (!url2) return;
+        otworz(teraz());
+      },
+      destroy: function destroy() {
+        nr++;
+        clearInterval(zegar);
+        zamknijSesje();
+        av.destroy();
+      }
+    });
+    var wlasne = {
+      src: {
+        get: function get() {
+          return url2;
+        },
+        set: function set(v) {
+          url2 = String(v || "");
+          film = null;
+          sciezka = null;
+          zdania2 = null;
+          pierwszy = true;
+          proby = 0;
+          if (url2) otworz(o.start && o.start() || 0);
+        }
+      },
+      currentSrc: {
+        get: function get() {
+          return url2;
+        }
+      },
+      currentTime: {
+        get: teraz,
+        set: function set(sek) {
+          sek = Math.max(0, +sek || 0);
+          if (Date.now() - start4 < 300 && Math.abs(sek - cel) < 1) return;
+          if (!ses && !otwieram) return void (av.currentTime = sek);
+          proby = 0;
+          otworz(sek);
+        }
+      },
+      duration: {
+        get: function get() {
+          return ses ? ses.dlugosc : av.duration;
+        }
+      },
+      paused: {
+        get: function get() {
+          return otwieram ? !chce : av.paused;
+        }
+      },
+      readyState: {
+        get: function get() {
+          return otwieram ? 0 : av.readyState;
+        }
+      },
+      error: {
+        get: function get() {
+          return blad;
+        }
+      },
+      autoplay: {
+        get: function get() {
+          return chce;
+        },
+        set: function set(v) {
+          chce = !!v;
+          av.autoplay = chce;
+        }
+      }
+    };
+    Object.keys(wlasne).forEach(function (k) {
+      return Object.defineProperty(w, k, wlasne[k]);
+    });
+    return w;
+  }
+
   // src/js/api/tracker.js
   var TRAKT_API = "https://api.trakt.tv";
   var SIMKL_API = "https://api.simkl.com";
@@ -17432,10 +17921,17 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     var stream = opts.stream;
     var settings2 = settings();
     var isLive = !!opts.live || /^live:/.test(String(meta && meta.id || ""));
-    var useAV = settings2.playerEngine !== "html5" && available();
-    var videoEl = useAV ? create2({
+    var use51 = !isLive && available() && gotowy();
+    var useAV = use51 || settings2.playerEngine !== "html5" && available();
+    var samsung = useAV ? create2({
       live: isLive
-    }) : h("video", {
+    }) : null;
+    var videoEl = use51 ? create3(samsung, {
+      start: function start() {
+        return pendingStart / 1e3;
+      },
+      log: zapis
+    }) : samsung || h("video", {
       preload: "auto"
     });
     var videoNode = useAV ? videoEl.node : videoEl;
@@ -20391,7 +20887,6 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             if (!videoEl.paused) saveProgress2();
           }, SAVE_MS);
           watchTimer = setInterval(watchdog, 2e3);
-          if (!videoEl.isAVPlay && !isLive) frameTimer = setInterval(grabFrame, 2e3);
           if ("") statusTimer = setInterval(function () {
             return !videoEl.paused && diag("status");
           }, 1e4);
@@ -35091,7 +35586,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2026-12-30T10:58:31.409Z";
+  var BUILD = "2026-12-30T11:42:58.016Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {
@@ -37367,6 +37862,12 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         }, toggle2(s.lektorNapisy === true)));
         var lekRow = row3("Głos, szybkość i głośność", "Otwórz ten adres na telefonie w domowym Wi-Fi", "…", null);
         body.appendChild(lekRow);
+        var serRow = row3("Serwer 5.1", "Lektor w głośniku centralnym i film w Dolby 5.1. Adres zmienisz na stronie powyżej", "…", null);
+        body.appendChild(serRow);
+        sprawdz().then(function (ok) {
+          var x = stan2();
+          serRow.querySelector(".value").textContent = ok ? "działa  ·  " + x.adres : "nie działa, film gra w stereo";
+        });
         stan().then(function (x) {
           return lekRow.querySelector(".value").textContent = x.adres + (x.gotowy ? "" : "  ·  PIN " + x.pin);
         }).catch(function () {
@@ -38596,6 +39097,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     window.__netCheck = netCheck;
     start();
     init2();
+    pilnuj();
     onOpen(function (ev) {
       goTab("home");
       openDetails(ev.kind, ev.item, ev.video ? {

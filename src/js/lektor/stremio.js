@@ -59,6 +59,35 @@ export function zdania(cues, offset) {
   return L.sentences(list);
 }
 
+// Pomiar płynności do zapisu działania (bez adresów i tytułów): zacięcia, zapas filmu w sekundach, zgubione klatki.
+function plynnosc(video) {
+  let last = null;
+  let n = 0;
+  let suma = { zaciecia: 0, ms: 0 };
+  const t = setInterval(() => {
+    const v = video();
+    const now = Date.now();
+    if (!v || v.isAVPlay || v.paused || v.seeking || v.ended || v.readyState < 1) {
+      last = null;
+      return;
+    }
+    if (last && last.v === v) {
+      const brak = now - last.at - ((v.currentTime - last.pos) * 1000) / (v.playbackRate || 1);
+      // zegar filmu na telewizorze skacze co ok. 0,25 s, więc zacięcie to dopiero ponad 0,4 s; ms = strata w całym okresie
+      if (brak > 400) suma.zaciecia++;
+      suma.ms += brak;
+    }
+    last = { v: v, at: now, pos: v.currentTime };
+    if (++n % 20) return;
+    let zapas = 0;
+    for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.1) zapas = Math.max(zapas, v.buffered.end(i) - v.currentTime);
+    const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : {};
+    send({ film: Math.round(v.currentTime), zaciecia: suma.zaciecia, ms: Math.round(suma.ms), zapas: Math.round(zapas), klatki: q.droppedVideoFrames || 0, z: q.totalVideoFrames || 0, obraz: v.videoWidth + 'x' + v.videoHeight });
+    suma = { zaciecia: 0, ms: 0 };
+  }, 1000);
+  return () => clearInterval(t);
+}
+
 // o: { video, renderer, box, polish() -> czy wybrane napisy są polskie, pick() -> wybiera polskie, listed() -> null | liczba polskich }
 export function create(o) {
   let on = store.settings().lektor !== false;
@@ -72,6 +101,7 @@ export function create(o) {
   let imie = 'Marek';
   let said = '';
   let dead = false;
+  let brak = '';
 
   function say(t, ms) {
     if (said === t) return;
@@ -93,6 +123,7 @@ export function create(o) {
     if (k !== setKey && s.ustawienia) {
       setKey = k;
       L.apply(u);
+      if (o.video.serwer51) o.video.ustawienia(u);
       if (run) run.refresh();
     }
     if (u.mowa && u.mowa !== mowa) {
@@ -121,14 +152,20 @@ export function create(o) {
   function tick() {
     if (dead || !on) return;
     const v = o.video;
-    if (v.isAVPlay) return say('Lektor działa tylko w zwykłym odtwarzaczu (HTML5). Zmień go w ustawieniach.', 7000);
-    if (v.readyState < 1 || (v.paused && !run)) return;
+    const s51 = v.serwer51;
+    if (v.isAVPlay && !s51) return say('Lektor działa tylko w zwykłym odtwarzaczu (HTML5). Zmień go w ustawieniach.', 7000);
+    if (!s51 && (v.readyState < 1 || (v.paused && !run))) return;
     ask();
     if (!ready) return;
     const cues = o.renderer.timeline();
     if (!o.polish() || !cues.length) {
-      if (run) stop();
+      if (run) {
+        stop();
+        if (s51) v.zdania([]);
+      }
       const n = o.listed();
+      // serwer czeka chwilę na napisy; gdy ich nie ma, film ma ruszyć od razu
+      if (s51 && n === 0 && brak !== v.src) v.zdania([]), (brak = v.src);
       if (n === 0 && v.currentTime > 5) say('Lektor: nie ma polskich napisów do tego filmu', 6000);
       return;
     }
@@ -138,19 +175,28 @@ export function create(o) {
     key = { cues: cues, off: off };
     const ss = zdania(cues, off);
     if (!ss.length) return say('Lektor: te napisy są puste');
-    voice = window.LektorGlos(BASE, (e) => send({ glos: e }));
-    run = L.start(v, ss, voice, send, () => v.seeking);
+    if (s51) {
+      // głos miksuje serwer; tu tylko przekazujemy zdania
+      v.zdania(ss.map((x) => ({ s: Math.round(x.s * 1000) / 1000, t: x.t })));
+      voice = { reset: () => {} };
+      run = { refresh: () => {}, stop: () => {} };
+    } else {
+      voice = window.LektorGlos(BASE, (e) => send({ glos: e }));
+      run = L.start(v, ss, voice, send, () => v.seeking);
+    }
     if (store.settings().lektorNapisy !== true) o.box.style.visibility = 'hidden';
     said = '';
     say('Lektor: ' + imie + ' (' + ss.length + ' zdań)');
   }
   const timer = setInterval(tick, 500);
+  const koniec = plynnosc(() => o.video);
   return {
     toggle: () => {
       on = !on;
       store.saveSettings({ lektor: on });
       said = '';
       stop();
+      if (o.video.serwer51) o.video.lektor(on);
       if (!on) return toast('Lektor wyłączony');
       asked = 0;
       if (o.polish()) return toast('Lektor włączony');
@@ -166,6 +212,7 @@ export function create(o) {
     destroy: () => {
       dead = true;
       clearInterval(timer);
+      koniec();
       stop();
     },
   };

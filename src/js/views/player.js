@@ -23,6 +23,7 @@ import { t, epLabel } from '../lib/i18n.js';
 import * as watched from '../lib/watched.js';
 import * as phone from '../lib/phone.js';
 import * as avvideo from '../lib/avvideo.js';
+import * as serwer51 from '../lektor/serwer51.js';
 import * as tracker from '../api/tracker.js';
 import * as chapters from '../lib/chapters.js';
 import * as subdl from '../api/subdl.js';
@@ -108,8 +109,11 @@ function PlayerView(opts) {
   const isLive = !!opts.live || /^live:/.test(String((meta && meta.id) || ''));
 
   // Samsung: AVPlay (switches audio tracks); elsewhere or if turned off: the page's <video>.
-  const useAV = settings.playerEngine !== 'html5' && avvideo.available();
-  const videoEl = useAV ? avvideo.create({ live: isLive }) : h('video', { preload: 'auto' });
+  // Działający serwer lektora wymaga odtwarzacza Samsunga (5.1), niezależnie od ustawienia.
+  const use51 = !isLive && avvideo.available() && serwer51.gotowy();
+  const useAV = use51 || (settings.playerEngine !== 'html5' && avvideo.available());
+  const samsung = useAV ? avvideo.create({ live: isLive }) : null;
+  const videoEl = use51 ? serwer51.create(samsung, { start: () => pendingStart / 1000, log: lektor.zapis }) : samsung || h('video', { preload: 'auto' });
   const videoNode = useAV ? videoEl.node : videoEl;
   if (useAV) document.documentElement.classList.add('av-playing');
   const subsEl = h('div.subs');
@@ -2717,7 +2721,7 @@ function PlayerView(opts) {
           if (!videoEl.paused) saveProgress();
         }, SAVE_MS);
         watchTimer = setInterval(watchdog, 2000);
-        if (!videoEl.isAVPlay && !isLive) frameTimer = setInterval(grabFrame, 2000);
+        // Kopia z lektorem: bez zrzutów klatek co 10 s. Rysowanie obrazu 4K może przycinać dźwięk na telewizorze.
         // Build de desenvolvimento: estado do buffer a cada 10s no log remoto.
         if (__KAI_DEVLOG__) statusTimer = setInterval(() => !videoEl.paused && diag('status'), 10000);
       }

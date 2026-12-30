@@ -14,6 +14,7 @@ import { MoviesView, SeriesView } from './views/typeTab.js';
 import { AnimeView } from './views/anime.js';
 import { log } from './lib/log.js';
 import { t, init as initI18n } from './lib/i18n.js';
+import * as serwer51 from './lektor/serwer51.js';
 import * as nav from './lib/nav.js';
 import { loadVisibleImages } from './lib/dom.js';
 import * as store from './lib/store.js';
@@ -118,6 +119,7 @@ function boot() {
   window.__netCheck = netCheck;
   phone.start();
   screensaver.init();
+  serwer51.pilnuj();
   // Opened from the phone's Browse tab: the title's page, ready on the episode when there is one.
   phone.onOpen((ev) => {
     router.goTab('home');
