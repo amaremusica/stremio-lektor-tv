@@ -97,7 +97,7 @@ async function emit(result) {
   const service = fs.readFileSync(path.join(root, 'service', 'remote-service.js'), 'utf8');
   const setup = fs.readFileSync(path.join(src, 'remote', 'setup.html'), 'utf8'); // key setup from the phone
   const backup = fs.readFileSync(path.join(src, 'remote', 'backup.html'), 'utf8'); // backup to / from the phone
-  fs.writeFileSync(path.join(dist, 'remote-service.js'), 'var REMOTE_PAGE = ' + JSON.stringify(page) + ';\nvar SETUP_PAGE = ' + JSON.stringify(setup) + ';\nvar BACKUP_PAGE = ' + JSON.stringify(backup) + ';\n' + service + '\n;' + fs.readFileSync(path.join(root, 'service', 'lektor-service.js'), 'utf8'));
+  fs.writeFileSync(path.join(dist, 'remote-service.js'), 'var REMOTE_PAGE = ' + JSON.stringify(page) + ';\nvar SETUP_PAGE = ' + JSON.stringify(setup) + ';\nvar BACKUP_PAGE = ' + JSON.stringify(backup) + ';\nvar LEKTOR_WERSJA = ' + JSON.stringify(APP_VERSION) + ';\n' + service + '\n;' + fs.readFileSync(path.join(root, 'service', 'lektor-service.js'), 'utf8'));
   console.log('[build] dist/remote-service.js (phone remote service)');
   fs.writeFileSync(path.join(dist, 'build.json'), JSON.stringify({ build: BUILD, version: APP_VERSION }) + '\n');
 }

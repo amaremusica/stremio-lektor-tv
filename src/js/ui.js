@@ -179,11 +179,7 @@ export const TABS = [
   { id: 'discover', label: 'Descobrir' },
   { id: 'movies', label: 'Filmes' },
   { id: 'series', label: 'Séries' },
-  { id: 'anime', label: 'Animes' },
-  { id: 'manga', label: 'Mangás' },
-  { id: 'comics', label: 'Quadrinhos' },
-  { id: 'books', label: 'Livros' },
-  { id: 'live', label: 'TV ao vivo' },
+  // Anime, Manga, Komiksy, Książki i Telewizja na żywo usunięte z menu na życzenie.
   { id: 'collections', label: 'Coleções' },
   { id: 'library', label: 'Biblioteca' },
   { id: 'calendar', label: 'Calendário' },
@@ -232,7 +228,7 @@ export function topbar(activeId, onTab) {
       if (side && !side.querySelector('.focused')) side.classList.remove('open');
     }, 0);
   const kidsOn = kids.on();
-  const tabs = TABS.filter((tab) => (tab.id !== 'anime' || store.settings().animeTab !== false) && !(kidsOn && kids.HIDDEN_TABS.indexOf(tab.id) >= 0));
+  const tabs = TABS.filter((tab) => !(kidsOn && kids.HIDDEN_TABS.indexOf(tab.id) >= 0));
   side = h('div.sidebar', { 'data-group': '', 'data-vertical': topNav ? null : '', 'data-scroll-stop': '' }, [
     profileButton(onTab),
     h(

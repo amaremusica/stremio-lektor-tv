@@ -1350,12 +1350,6 @@ export function SettingsView() {
           render();
         })
       );
-      body.appendChild(
-        row(t('Aba Animes'), t('Temporada, estúdios e gêneros de anime (AniList)'), '', () => {
-          store.saveSettings({ animeTab: store.settings().animeTab === false });
-          window.location.reload(); // the top bar of every tab changes
-        }, toggle(s.animeTab !== false))
-      );
       body.appendChild(row(t('Fileiras e Continuar assistindo'), t('Ordem das fileiras, listas do MDBList e Continuar assistindo'), '›', () => openPage('home')));
       body.appendChild(
         row(t('Buscas recentes'), t('Mostra as últimas buscas na tela de busca'), '', () => {
@@ -1538,6 +1532,22 @@ export function SettingsView() {
         .stan()
         .then((x) => (lekRow.querySelector('.value').textContent = x.adres + (x.gotowy ? '' : '  ·  PIN ' + x.pin)))
         .catch(() => (lekRow.querySelector('.value').textContent = 'program głosu nie działa'));
+      const aktRow = row('Aktualizacja aplikacji', 'Pobiera nową wersję z domowego serwera lektora i instaluje ją na telewizorze', '…', () => {
+        aktRow.querySelector('.value').textContent = 'sprawdzam…';
+        serwer51
+          .aktualizuj()
+          .then((x) => {
+            toast(x.tekst, 9000);
+            return pokazWersje();
+          })
+          .catch(() => (aktRow.querySelector('.value').textContent = 'program głosu nie działa'));
+      });
+      const pokazWersje = () =>
+        serwer51.wersja().then((x) => {
+          aktRow.querySelector('.value').textContent = x.wersja + (x.trwa ? '  ·  ' + x.stan : x.nowa ? '  ·  dostępna ' + x.nowa : x.blad ? '' : '  ·  najnowsza');
+        });
+      body.appendChild(aktRow);
+      pokazWersje().catch(() => (aktRow.querySelector('.value').textContent = 'program głosu nie działa'));
       body.appendChild(h('div.set-section', { text: t('Player') }));
       body.appendChild(
         row(t('Escolha inteligente'), t('Assistir já toca a melhor fonte; o botão Fontes mostra a lista'), '', () => {

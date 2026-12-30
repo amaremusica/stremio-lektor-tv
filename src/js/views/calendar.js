@@ -15,7 +15,6 @@ import { t } from '../lib/i18n.js';
 
 const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const MODES = [
-  { id: 'anime', label: 'Animes' },
   { id: 'series', label: 'Séries' },
   { id: 'movies', label: 'Filmes' },
 ];
@@ -161,7 +160,7 @@ export function CalendarView() {
   scroller.appendChild(grid);
   el.appendChild(scroller);
 
-  let mode = 'anime';
+  let mode = 'series';
   let current = 0;
   let token = 0;
 

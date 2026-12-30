@@ -18,7 +18,7 @@ function longDate(iso) {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
   try {
-    return d.toLocaleDateString(current() === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    return d.toLocaleDateString(current() === 'ar' ? 'ar' : current() === 'pl' ? 'pl' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   } catch (e) {
     return iso;
   }

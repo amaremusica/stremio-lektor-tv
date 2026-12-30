@@ -7,9 +7,10 @@ import { ES } from './i18n-es.js';
 import { FR } from './i18n-fr.js';
 import { TR } from './i18n-tr.js';
 import { DE } from './i18n-de.js';
+import { PL } from './i18n-pl.js';
 
 let lang = 'en';
-const TABLES = { en: EN, ar: AR, es: ES, fr: FR, tr: TR, de: DE };
+const TABLES = { en: EN, ar: AR, es: ES, fr: FR, tr: TR, de: DE, pl: PL };
 
 export function detect() {
   const nav = (window.navigator && (window.navigator.language || window.navigator.userLanguage)) || '';

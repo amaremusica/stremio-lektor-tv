@@ -234,12 +234,6 @@ function DetailsView(type, id, opts) {
     info.appendChild(provEl);
     info.appendChild(desc);
     info.appendChild(castLine);
-    const mangaBtn = isAnime(meta) ? h('div.btn', { focusable: true, onSelect: openMangaFromEpisode }, [h('span.ico', { text: '📖' }), t('Ler o mangá')]) : null;
-    const comicBtn = h('div.btn', { focusable: true, onSelect: () => openComicsFor(comicHero) }, [h('span.ico', { text: '🦸' }), t('Ler os quadrinhos')]);
-    comicBtn.style.display = 'none';
-    let bookTitle = '';
-    const bookBtn = h('div.btn', { focusable: true, onSelect: () => openBookFor(bookTitle) }, [h('span.ico', { text: '📕' }), t('Ler o livro')]);
-    bookBtn.style.display = 'none';
     let linked = [];
     const linkBtn = h('div.btn', { focusable: true, onSelect: () => (linked.length === 1 ? linked[0].open() : links2.linkedMenu(linked)) }, [h('span.ico', { text: '🔗' }), h('span')]);
     linkBtn.style.display = 'none';
@@ -260,42 +254,7 @@ function DetailsView(type, id, opts) {
           router.pop();
         }),
     }, [h('span.ico', { text: '🚫' }), t('Esconder')]);
-    info.appendChild(h('div.details-buttons', { 'data-group': '' }, [watchBtn, sourcesBtn, epPickBtn, trailerBtn, mangaBtn, comicBtn, bookBtn, linkBtn, collBtn, laterBtn, libBtn, hideBtn]));
-    // Everything of the same story: for an anime its AniList relations (manga, light novel, live action);
-    // for a live-action film / show based on a manga, that manga and its anime.
-    if (isAnime(meta))
-      animeLink
-        .anilistIdOf(meta.id)
-        .then((al) => (al ? links2.forAnime(al, meta.name) : []))
-        .then(showLinked)
-        .catch(() => {});
-    else if (extras.hasTmdb())
-      extras
-        .mangaOf(meta.imdb_id || (/^tt\d+/.exec(meta.id) || [])[0])
-        .then((title) => (title ? links2.findAniList(title, 'MANGA') : null))
-        .then((n) => (n ? links2.fromAniList(n.id).then((l) => [links2.alItem(n)].concat(l)) : []))
-        .then(showLinked)
-        .catch(() => {});
-    // Based on a book (TMDB keyword)? Offer the book in the Books tab.
-    if (extras.hasTmdb() && !isAnime(meta))
-      extras
-        .bookOf(meta.imdb_id || (/^tt\d+/.exec(meta.id) || [])[0])
-        .then((b) => {
-          if (!alive || !b) return;
-          bookTitle = b;
-          bookBtn.style.display = '';
-        })
-        .catch(() => {});
-    // Based on a comic (TMDB keyword)? Offer the comics of the same hero.
-    if (cv.hasKey() && !isAnime(meta))
-      extras
-        .comicHero(meta.imdb_id || (/^tt\d+/.exec(meta.id) || [])[0])
-        .then((hero) => {
-          if (!alive || !hero) return;
-          comicHero = hero;
-          comicBtn.style.display = '';
-        })
-        .catch(() => {});
+    info.appendChild(h('div.details-buttons', { 'data-group': '' }, [watchBtn, sourcesBtn, epPickBtn, trailerBtn, linkBtn, collBtn, laterBtn, libBtn, hideBtn]));
     loadExtras({ logo: logo, title: title, desc: desc, castLine: castLine, ratingsEl: ratingsEl, provEl: provEl });
   }
 

@@ -4,6 +4,7 @@
 import * as store from '../lib/store.js';
 import { toast } from '../ui.js';
 import { zapis as zapisz } from './stremio.js';
+import * as router from '../router.js';
 
 const GLOS = 'http://127.0.0.1:8098';
 let adres = '';
@@ -60,11 +61,25 @@ function klucz() {
     })
     .catch(() => {});
 }
+// Tytuł wpisany lub podyktowany w panelu lektora (telefon, Home Assistant).
+function szukaj() {
+  return pytaj(GLOS + '/szukaj', undefined, 4000)
+    .then((x) => {
+      if (!x.q) return;
+      router.goTab('search');
+      const v = router.tabView('search');
+      if (v && v.search) v.search(x.q);
+    })
+    .catch(() => {});
+}
+export const wersja = () => pytaj(GLOS + '/wersja', undefined, 25000);
+export const aktualizuj = () => pytaj(GLOS + '/aktualizuj', '', 25000);
 export function pilnuj() {
   if (/Tizen/i.test(navigator.userAgent)) setTimeout(() => zapisz(samsung()), 4000);
   sprawdz();
   setInterval(() => !document.hidden && sprawdz(), 10000);
   setInterval(() => !document.hidden && klucz(), 5000);
+  setInterval(() => !document.hidden && szukaj(), 2000);
 }
 
 export function create(av, o) {
