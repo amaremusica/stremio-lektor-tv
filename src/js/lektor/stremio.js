@@ -27,7 +27,7 @@ export function czysc(text) {
     .replace(/<[^>]+>/g, '')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
     .replace(/<[^>]+>|\{[^}]*\}/g, '')
-    .replace(/\[[^\]]*\]|【[^】]*】|\([^()]*\)/g, ' ');
+    .replace(/\[[^\]]*\]|【[^】]*】|\([^()]*\)|>{2,}/g, ' ');
   // reklamy i podpisy autorów napisów
   if (/https?:|www\.|\.(com|org|net|pl)\b|opensubtitles|napisy pobrane|(tłumaczenie|napisy|korekta|synchro\w*|dopasowanie)\s*:/i.test(s)) return '';
   const lines = s.split('\n').map((x) => x.trim()).filter((x) => x && !/[♪♫]/.test(x));
