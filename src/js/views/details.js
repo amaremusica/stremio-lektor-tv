@@ -31,6 +31,8 @@ import * as kids from '../lib/kids.js';
 import * as filler from '../api/filler.js';
 import * as tracker from '../api/tracker.js';
 import * as watchlist from '../lib/watchlist.js';
+import * as opis from '../lektor/opis.js';
+import { gatunek } from '../lektor/gatunki.js';
 
 export function openDetails(type, id, opts) {
   router.push(DetailsView(type, id, opts || {}));
@@ -183,7 +185,7 @@ function DetailsView(type, id, opts) {
     const genres = h(
       'div.details-genres',
       null,
-      (meta.genres || meta.genre || []).slice(0, 5).map((g) => h('span', { text: g }))
+      (meta.genres || meta.genre || []).slice(0, 5).map((g) => h('span', { text: gatunek(g) }))
     );
     const desc = h('div.details-desc', { text: meta.description || '' });
     const provEl = h('div.providers');
@@ -283,10 +285,13 @@ function DetailsView(type, id, opts) {
       ]);
       ui.ratingsEl.parentNode.insertBefore(chip, ui.ratingsEl.nextSibling);
     });
-    if (!extras.hasTmdb()) return;
+    // brak polskiego opisu w TMDB: tłumaczy go domowy serwer, do tego czasu widać oryginał
+    const przetlumacz = () => opis.polski(meta.description, meta.name).then((x) => alive && x && (ui.desc.textContent = x));
+    if (!extras.hasTmdb()) return void przetlumacz();
     extras
       .localized(meta)
       .then((loc) => {
+        if (alive && !(loc && loc.overview)) przetlumacz();
         if (!alive || !loc) return;
         tmdbInfo = loc;
         if (loc.collection && ui_collBtn) ui_collBtn.style.display = '';
@@ -325,7 +330,7 @@ function DetailsView(type, id, opts) {
         }
         if (mode === 'episodes') localizeEpisodes();
       })
-      .catch(() => {});
+      .catch(() => alive && !tmdbInfo && przetlumacz());
   }
 
   // Troca títulos/sinopses dos episódios visíveis pelos do TMDB em PT-BR.

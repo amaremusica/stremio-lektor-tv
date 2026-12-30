@@ -1,3 +1,4 @@
+import { gatunek } from '../lektor/gatunki.js';
 // Colour themes & Interface styles (100% Chrome 38 / Samsung Tizen safe, zero CSS vars).
 export const THEMES = [
   { id: 'graphite', label: 'Grafite (escuro)', main: '#2f5bd3', light: '#e6e8ee', pale: '#ffffff' },
@@ -457,7 +458,7 @@ export function previewItem(item) {
       if (item.imdbRating) parts.push('★ ' + item.imdbRating);
       if (item.releaseInfo || item.year) parts.push(String(item.releaseInfo || item.year).slice(0, 4));
       if (item.runtime) parts.push(item.runtime);
-      if (Array.isArray(item.genres) && item.genres.length) parts.push(item.genres.slice(0, 3).join(', '));
+      if (Array.isArray(item.genres) && item.genres.length) parts.push(item.genres.slice(0, 3).map(gatunek).join(', '));
       if (meta) meta.textContent = parts.join(' · ');
       if (desc) desc.textContent = item.description || '';
       if (art && imgUrl) art.style.backgroundImage = 'url("' + imgUrl + '")';

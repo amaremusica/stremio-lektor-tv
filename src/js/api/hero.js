@@ -1,4 +1,5 @@
 // Fontes do Hero Banner (como no Kai): Cinemeta Popular ou listas do MDBList (Snoak).
+import { polski } from '../lektor/opis.js';
 import * as blocked from '../lib/blocked.js';
 import { cachedJSON } from '../lib/http.js';
 import * as store from '../lib/store.js';
@@ -85,13 +86,19 @@ function mdblist() {
 }
 
 // Com chave TMDB, sinopses e títulos do banner em PT-BR.
+// Opis bez polskiej wersji dojdzie później i pokaże się, gdy baner wróci do tego filmu.
+const doPolski = (it) => void polski(it.description, it.name).then((x) => x && (it.description = x));
 function localize(items) {
-  if (!hasTmdb()) return items;
+  if (!hasTmdb()) {
+    items.forEach(doPolski);
+    return items;
+  }
   return Promise.all(
     items.map((it) =>
       tmdbFind(it.id)
         .then((f) => {
           if (f && f.overview) it.description = f.overview;
+          else doPolski(it);
           if (f && f.title) it.name = f.title;
           return it;
         })

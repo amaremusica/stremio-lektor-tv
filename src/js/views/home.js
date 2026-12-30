@@ -1,4 +1,5 @@
 // Tela inicial: Hero Banner rotativo (Kai) + "Continuar assistindo" + catálogos dos addons.
+import { gatunek } from '../lektor/gatunki.js';
 import * as resume from './resume.js';
 import * as kids from '../lib/kids.js';
 import { h, clear, loadVisibleImages } from '../lib/dom.js';
@@ -590,7 +591,7 @@ function buildHero(searchBtn) {
     const parts = [];
     if (it.year) parts.push(it.year);
     if (it.runtime) parts.push(it.runtime);
-    if (it.genres && it.genres.length) parts.push(it.genres.slice(0, 3).join(', '));
+    if (it.genres && it.genres.length) parts.push(it.genres.slice(0, 3).map(gatunek).join(', '));
     meta.innerHTML = (it.rating ? '<span class="imdb">★ ' + escapeHtml(it.rating) + '</span> · ' : '') + escapeHtml(parts.join(' · '));
     desc.textContent = it.description || '';
     clear(dots);
