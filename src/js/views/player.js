@@ -1907,7 +1907,7 @@ function PlayerView(opts) {
         poz: Math.floor((seekTarget === null ? videoEl.currentTime : seekTarget) || 0),
         dl: d > 0 && isFinite(d) ? Math.floor(d) : 0,
         pauza: !!videoEl.paused,
-        lektor: store.settings().lektor !== false,
+        lektor: lek ? lek.wlaczony() : false,
         serwer: !!videoEl.serwer51,
       };
     },
@@ -2134,6 +2134,14 @@ function PlayerView(opts) {
         box: subsEl,
         polish: () => currentSub.kind === 'addon' && lang2(currentSub.lang) === 'pl',
         listed: () => (addonSubs === null ? null : polishSubs().length),
+        polskiDzwiek: () => {
+          if (videoEl.serwer51 && !videoEl.znaneSciezki()) return null; // film się otwiera
+          let tr = null;
+          if (videoEl.isAVPlay) tr = videoEl.audioTrackList().find((x) => x.enabled);
+          else if (embedded) tr = embedded.audio[currentAudio || 0];
+          else if (videoEl.audioTracks) tr = [].slice.call(videoEl.audioTracks).find((x) => x.enabled);
+          return tr ? lektor.polska(tr.lang || tr.language, tr.label) : null;
+        },
         pick: () => {
           const s = polishSubs().sort((a, b) => releaseInfo(b).score - releaseInfo(a).score)[0];
           if (!s) return;

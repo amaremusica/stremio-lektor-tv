@@ -175,9 +175,10 @@ listen(http.createServer(function(q,r){var a=String(q.socket.remoteAddress||'').
  if(q.method==='GET'&&q.url==='/pilot')return send(r,200,J,JSON.stringify(pilotStan()));
  if(q.method==='GET'&&q.url==='/ustawienia')return send(r,200,J,JSON.stringify({ust:{mowa:set.mowa,glos:set.glos,nadganianie:set.nadganianie,film:set.film,lektor:set.lektor},zakresy:RANGE,opisy:LABEL,glosy:Object.keys(VOICES).map(function(k){var v=VOICES[k];return{k:k,n:v.n,g:v.g==='google'?(GM.indexOf(v.n)<0?'gk':'gm'):v.g};})}));
  if(q.method==='GET'&&q.url==='/dalej')return send(r,200,J,JSON.stringify(dalej));
- if(q.method==='POST'&&q.url==='/pilot')return body(q,function(b){var p=require('querystring').parse(b),c=String(p.c||''),v=String(p.v||'').slice(0,120),ok={pauza:1,lektor:1,skok:1,poz:1,noc:1,otworz:1};if(!ok[c]||((c==='skok'||c==='poz')&&!/^-?\d{1,6}$/.test(v)))return send(r,400,'text/plain','');
+ if(q.method==='POST'&&q.url==='/pilot')return body(q,function(b){var p=require('querystring').parse(b),c=String(p.c||''),v=String(p.v||'').slice(0,120),ok={pauza:1,lektor:1,skok:1,poz:1,noc:1,otworz:1,pokaz:1,wlacz:1};if(!ok[c]||((c==='skok'||c==='poz')&&!/^-?\d{1,6}$/.test(v)))return send(r,400,'text/plain','');
   if(c==='noc'){set.noc=v==='1'?1:0;try{fs.writeFileSync(SETF,JSON.stringify(set));}catch(x){return send(r,500,'text/plain','');}note({trybNocny:!!set.noc});poslij('noc',set.noc);return send(r,200,J,JSON.stringify(pilotStan()));}
-  if(c==='otworz'){if(!(dalej||[]).some(function(i){return i.id===v;}))return send(r,404,'text/plain','');var bylaOtwarta=otwarta();poslij(c,v,90000);if(!bylaOtwarta)otworzAplikacje();return send(r,200,J,JSON.stringify({otwarta:bylaOtwarta}));}
+  if((c==='pokaz'||c==='wlacz')&&!/^(movie|series):(tt\d{1,12}|tmdb:\d{1,10})$/.test(v))return send(r,400,'text/plain','');
+  if(c==='otworz'||c==='pokaz'||c==='wlacz'){if(c==='otworz'&&!(dalej||[]).some(function(i){return i.id===v;}))return send(r,404,'text/plain','');var bylaOtwarta=otwarta();poslij(c,v,90000);if(!bylaOtwarta)otworzAplikacje();return send(r,200,J,JSON.stringify({otwarta:bylaOtwarta}));}
   if(!film||!otwarta())return send(r,409,'text/plain','');poslij(c,v);send(r,204,'text/plain','');});
  if(q.method==='POST'&&q.url==='/aktualizuj')return body(q,function(){aktualizuj(function(e,m){send(r,200,'text/plain; charset=utf-8',e?'Nie udało się: '+e.message:m);});});
  if(q.method==='GET'&&q.url==='/glosy')return google(function(id){send(r,200,J,JSON.stringify({google:!!id,znaki:count(0),limit:LIMIT}));});

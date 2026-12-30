@@ -59,6 +59,14 @@ export function zdania(cues, offset) {
   return L.sentences(list);
 }
 
+// Czy ścieżka dźwięku jest po polsku; opis liczy się wtedy, gdy plik nie podaje języka.
+export function polska(jezyk, opis) {
+  const j = String(jezyk || '').toLowerCase().trim().split(/[-_ (]/)[0];
+  if (j === 'pl' || j === 'pol' || j === 'polish' || j === 'polski') return true;
+  if (/polsk|polish/i.test(opis || '')) return true;
+  return /^(|und|unknown|undefined|null|mis|mul|zxx|qaa)$/.test(j) && /(^|[^\p{L}])(pl|pol|lektor)([^\p{L}]|$)/iu.test(opis || '');
+}
+
 // Pomiar płynności do zapisu działania (bez adresów i tytułów): zacięcia, zapas filmu w sekundach, zgubione klatki.
 function plynnosc(video) {
   let last = null;
@@ -88,7 +96,7 @@ function plynnosc(video) {
   return () => clearInterval(t);
 }
 
-// o: { video, renderer, box, polish() -> czy wybrane napisy są polskie, pick() -> wybiera polskie, listed() -> null | liczba polskich }
+// o: { video, renderer, box, polish() -> czy wybrane napisy są polskie, pick() -> wybiera polskie, listed() -> null | liczba polskich, polskiDzwiek() -> true | false | null (jeszcze nie wiadomo) }
 export function create(o) {
   let on = store.settings().lektor !== false;
   let run = null;
@@ -96,12 +104,16 @@ export function create(o) {
   let key = null;
   let ready = false;
   let asked = 0;
+  let cisza = false;
   let setKey = '';
   let mowa = '';
   let imie = 'Marek';
   let said = '';
   let dead = false;
   let brak = '';
+  let pl = false; // gra polska ścieżka: lektor milczy
+  let mimo = false; // ...chyba że ktoś włączy go ręcznie
+  const milczy = () => pl && !mimo;
 
   function say(t, ms) {
     if (said === t) return;
@@ -155,6 +167,24 @@ export function create(o) {
     const s51 = v.serwer51;
     if (v.isAVPlay && !s51) return say('Lektor działa tylko w zwykłym odtwarzaczu (HTML5). Zmień go w ustawieniach.', 7000);
     if (!s51 && (v.readyState < 1 || (v.paused && !run))) return;
+    const p = o.polskiDzwiek ? o.polskiDzwiek() : null;
+    if (p !== null && p !== pl) {
+      pl = p;
+      mimo = false;
+      said = '';
+      stop();
+    }
+    if (milczy()) {
+      // film gra dalej bez przerwy: serwer dostaje pustą listę zdań, więc nie czyta i nie ścisza
+      if (run) stop();
+      if (!cisza) {
+        cisza = true;
+        if (s51) v.zdania([]);
+      }
+      o.box.style.visibility = o.polish() && store.settings().lektorNapisy !== true ? 'hidden' : '';
+      return say('Lektor wyłączony: film ma polską ścieżkę', 4000);
+    }
+    cisza = false;
     ask();
     if (!ready) return;
     const cues = o.renderer.timeline();
@@ -189,11 +219,22 @@ export function create(o) {
     say('Lektor: ' + imie + ' (' + ss.length + ' zdań)');
   }
   const timer = setInterval(tick, 500);
+  if (o.video.serwer51) o.video.otwarto = tick; // język ścieżki znany, zanim serwer zacznie miksować
   const koniec = plynnosc(() => o.video);
   return {
+    wlaczony: () => on && !milczy(),
     toggle: () => {
-      on = !on;
-      store.saveSettings({ lektor: on });
+      if (on && pl) {
+        // polska ścieżka: przycisk dotyczy tylko tego filmu, ustawienie zostaje
+        mimo = !mimo;
+        said = '';
+        stop();
+        if (!mimo) return tick();
+      } else {
+        on = !on;
+        store.saveSettings({ lektor: on });
+        mimo = on && pl;
+      }
       said = '';
       stop();
       if (o.video.serwer51) o.video.lektor(on);
@@ -207,6 +248,7 @@ export function create(o) {
     // inny film lub inne źródło w tym samym odtwarzaczu
     reset: () => {
       stop();
+      pl = mimo = cisza = false;
       said = '';
     },
     destroy: () => {

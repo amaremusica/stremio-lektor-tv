@@ -170,6 +170,7 @@ export function create(av, o) {
           if (lektor && zdania && zdania !== wyslane) wyslij();
           film = Object.assign({}, film, s);
           sciezka = s.sciezka;
+          if (w.otwarto) w.otwarto();
           log({ serwer: 'film', od: Math.round(s.od), ms: Date.now() - start, obraz: s.przelicza ? s.powod : 'bez zmian' });
           gra(S + s.adres, null);
         });
@@ -295,6 +296,7 @@ export function create(av, o) {
       zamknijSesje();
       av.removeAttribute('src');
     },
+    znaneSciezki: () => !!ses,
     audioTrackList: () => (ses ? ses.dzwiek.map((x, i) => ({ language: x.jezyk, label: x.opis, codec: x.kodek, channels: x.kanaly, sampleRate: 0, enabled: i === sciezka })) : av.audioTrackList()),
     selectAudio: (i) => {
       sciezka = i;

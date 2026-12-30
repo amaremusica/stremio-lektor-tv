@@ -6,6 +6,8 @@ import * as kids from '../lib/kids.js';
 import * as blocked from '../lib/blocked.js';
 import { openDetails } from '../views/details.js';
 import * as serwer51 from './serwer51.js';
+import * as katalog from './katalog.js';
+import { toast } from '../ui.js';
 
 const GLOS = 'http://127.0.0.1:8098';
 let gracz = null; // { stan(), polecenie(c, v) }
@@ -65,6 +67,20 @@ function wykonaj(x) {
     openDetails(it.typ, it.id, { videoId: it.vid, autoStreams: true, graj: true });
     return;
   }
+  if (x.c === 'pokaz' || x.c === 'wlacz') {
+    // tytuł z przeglądania: „movie:tmdb:603” albo „series:tt0903747”
+    const m = /^(movie|series):(tt\d+|tmdb:\d+)$/.exec(String(x.v));
+    if (!m) return;
+    katalog
+      .imdb(m[1], m[2])
+      .then((id) => {
+        if (!id) throw new Error('brak');
+        router.goTab('home');
+        openDetails(m[1], id, x.c === 'wlacz' ? { autoStreams: true, graj: true } : {});
+      })
+      .catch(() => toast('Nie ma tego tytułu w Stremio', 5000));
+    return;
+  }
   if (gracz) gracz.polecenie(x.c, x.v);
 }
 // Zapytanie czeka po stronie programu głosu, więc polecenie dochodzi od razu.
@@ -93,9 +109,11 @@ export function pilnuj() {
   pytaj();
   stan();
   setTimeout(lista, 3000);
+  setTimeout(katalog.odswiez, 15000);
   setInterval(() => {
     if (document.hidden) return;
     lista();
+    if (!gracz) katalog.odswiez(); // nie w trakcie filmu
   }, 20000);
   // program głosu mógł się uruchomić ponownie i zapomnieć listę
   setInterval(() => (wyslana = ''), 120000);
