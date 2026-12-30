@@ -969,7 +969,9 @@ function DetailsView(type, id, opts) {
     const resumeMs = li && li.state && li.state.video_id === video.id ? li.state.timeOffset : 0;
     const start = (ms) =>
       openPlayer({ meta: meta, video: video, stream: stream, streams: all, startTime: ms, isSeries: isSeries(), fallbacks: fallbacks || [] });
-    if (resumeMs > 30000) {
+    // wybrane na telefonie: gramy od razu od zapamiętanego miejsca, bez pytania na telewizorze
+    if (opts.graj && resumeMs > 5000) start(resumeMs);
+    else if (resumeMs > 30000) {
       menu(
         t('Continuar de onde parou?'),
         [
@@ -1020,18 +1022,18 @@ function DetailsView(type, id, opts) {
           const v = sortedVideos(meta).find((x) => x.id === opts.videoId);
           if (v) season = v.season || 0;
           if (v && opts.autoStreams) {
-            showStreams(v, true);
+            showStreams(v, true, opts.graj === true);
             return;
           }
         }
         showEpisodes(opts.videoId);
         if (opts.autoStreams) {
           const v = nextUpVideo();
-          if (v) showStreams(v, true);
+          if (v) showStreams(v, true, opts.graj === true);
           return;
         }
       } else {
-        showStreams({ id: movieVideoId(), title: meta.name }, !!opts.autoStreams);
+        showStreams({ id: movieVideoId(), title: meta.name }, !!opts.autoStreams, opts.graj === true);
       }
       if (!opts.autoStreams) nav.focus(watchBtn);
     })

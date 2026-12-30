@@ -24,6 +24,7 @@ import * as watched from '../lib/watched.js';
 import * as phone from '../lib/phone.js';
 import * as avvideo from '../lib/avvideo.js';
 import * as serwer51 from '../lektor/serwer51.js';
+import * as pilot from '../lektor/pilot.js';
 import * as tracker from '../api/tracker.js';
 import * as chapters from '../lib/chapters.js';
 import * as subdl from '../api/subdl.js';
@@ -913,6 +914,7 @@ function PlayerView(opts) {
 
   // ---------- Now playing on the phone remote ----------
   function sendNowPlaying() {
+    pilot.stan();
     const d = videoEl.duration;
     phone.nowPlaying({
       title: meta.name || '',
@@ -1883,6 +1885,42 @@ function PlayerView(opts) {
     seekCommitTimer = setTimeout(commitSeek, 700);
   }
 
+  // Pilot w telefonie (panel lektora).
+  function skocz(sek) {
+    const d = videoEl.duration;
+    if (!(d > 0) || !isFinite(d)) return;
+    seekTarget = Math.max(0, Math.min(d - 2, sek));
+    seekRepeats = 0;
+    bar.classList.add('seeking');
+    seekLabel.textContent = fmtTime(seekTarget);
+    showControls(bar);
+    updateTimes();
+    clearTimeout(seekCommitTimer);
+    seekCommitTimer = setTimeout(commitSeek, 700);
+  }
+  const zdalny = {
+    stan: () => {
+      const d = videoEl.duration;
+      return {
+        tytul: meta.name || '',
+        odc: opts.isSeries ? 'S' + video.season + ' O' + video.episode + (video.name || video.title ? ' · ' + (video.name || video.title) : '') : '',
+        poz: Math.floor((seekTarget === null ? videoEl.currentTime : seekTarget) || 0),
+        dl: d > 0 && isFinite(d) ? Math.floor(d) : 0,
+        pauza: !!videoEl.paused,
+        lektor: store.settings().lektor !== false,
+        serwer: !!videoEl.serwer51,
+      };
+    },
+    polecenie: (c, v) => {
+      if (!alive) return;
+      if (c === 'pauza') togglePlay();
+      else if (c === 'skok') skocz((seekTarget === null ? videoEl.currentTime : seekTarget) + (+v || 0));
+      else if (c === 'poz') skocz(+v || 0);
+      else if (c === 'lektor' && lek) lek.toggle();
+      setTimeout(pilot.stan, 60);
+    },
+  };
+
   function commitSeek() {
     if (seekTarget === null) return;
     // Already there when the preview moved the video itself (no second seek).
@@ -2104,6 +2142,8 @@ function PlayerView(opts) {
           selectAddonSub(s, true);
         },
       });
+
+  if (!isLive) pilot.ustaw(zdalny);
 
   function selectAddonSub(s, silent) {
     disableEmbeddedSubs();
@@ -2760,6 +2800,7 @@ function PlayerView(opts) {
       clearInterval(nowTimer);
       phone.onSeek(null);
       phone.nowPlaying(null);
+      pilot.ustaw(null, zdalny);
       clearInterval(ticker);
       clearInterval(saveTimer);
       clearInterval(watchTimer);

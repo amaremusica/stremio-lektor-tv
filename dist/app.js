@@ -14915,7 +14915,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     return send2(o);
   };
   function czysc(text) {
-    var s = String(text || "").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/<[^>]+>|\{[^}]*\}/g, "").replace(/\[[^\]]*\]|【[^】]*】|\([^()]*\)/g, " ");
+    var s = String(text || "").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/<[^>]+>|\{[^}]*\}/g, "").replace(/\[[^\]]*\]|【[^】]*】|\([^()]*\)|>{2,}/g, " ");
     if (/https?:|www\.|\.(com|org|net|pl)\b|opensubtitles|napisy pobrane|(tłumaczenie|napisy|korekta|synchro\w*|dopasowanie)\s*:/i.test(s)) return "";
     var lines = s.split("\n").map(function (x) {
       return x.trim();
@@ -17555,6 +17555,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   var GLOS = "http://127.0.0.1:8098";
   var adres = "";
   var dziala = false;
+  var noc = false;
+  var grajacy = null;
   var gotowy = function gotowy() {
     return dziala;
   };
@@ -17592,6 +17594,14 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   function sprawdz() {
     return pytaj(GLOS + "/stan", void 0, 4e3).then(function (s) {
       adres = s.serwer || "";
+      var n = !!(s.ustawienia && s.ustawienia.noc);
+      if (n !== noc) {
+        noc = n;
+        if (grajacy) {
+          grajacy.noc();
+          toast(noc ? "Tryb nocny włączony" : "Tryb nocny wyłączony");
+        }
+      }
       if (!adres) throw new Error("brak");
       return pytaj(adres + "/", void 0, 4e3);
     }).then(function (x) {
@@ -17704,7 +17714,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         }
       });
     }
-    function wyslij() {
+    function wyslij2() {
       pytaj(S + "/sesja/" + ses.id, JSON.stringify({
         zdania: zdania2
       }), 8e3).catch(function () {});
@@ -17742,9 +17752,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       emit(pierwszy ? "loadstart" : "seeking");
       emit("waiting");
       var potrzebny = function potrzebny() {
-        return _lektor || film && film.powod && film.koder;
+        return _lektor || noc || film && film.powod && film.koder;
       };
-      Promise.resolve(film || _lektor ? null : pytaj(S + "/film", JSON.stringify({
+      Promise.resolve(film || _lektor || noc ? null : pytaj(S + "/film", JSON.stringify({
         url: url2
       }), 2e4).then(function (f) {
         return moj === nr && (film = f);
@@ -17759,11 +17769,12 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           sciezka: sciezka,
           czekaj: _lektor && !zdania2,
           zdania: _lektor ? zdania2 || void 0 : [],
-          ust: ust
+          ust: ust,
+          noc: noc
         }), 45e3).then(function (s) {
           if (moj !== nr) return pytaj(S + "/sesja/" + s.id + "/koniec", "", 5e3).catch(function () {});
           ses = s;
-          if (_lektor && zdania2 && zdania2 !== wyslane) wyslij();
+          if (_lektor && zdania2 && zdania2 !== wyslane) wyslij2();
           film = Object.assign({}, film, s);
           sciezka = s.sciezka;
           log2({
@@ -17948,7 +17959,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       // --- dla lektora ---
       zdania: function zdania(z) {
         zdania2 = z;
-        if (ses) wyslij();
+        if (ses) wyslij2();
       },
       ustawienia: function ustawienia(u) {
         return ust = u;
@@ -17959,7 +17970,11 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         if (!url2) return;
         otworz(teraz());
       },
+      noc: function noc() {
+        return url2 && otworz(teraz());
+      },
       destroy: function destroy() {
+        if (grajacy === w) grajacy = null;
         nr++;
         clearInterval(zegar);
         zamknijSesje();
@@ -18029,7 +18044,113 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     Object.keys(wlasne).forEach(function (k) {
       return Object.defineProperty(w, k, wlasne[k]);
     });
+    grajacy = w;
     return w;
+  }
+
+  // src/js/lektor/pilot.js
+  var GLOS2 = "http://127.0.0.1:8098";
+  var gracz = null;
+  var wyslana = "";
+  var wyslij = function wyslij(droga, x) {
+    return fetch(GLOS2 + droga, {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain"
+      },
+      body: JSON.stringify(x)
+    });
+  };
+  function stan3() {
+    wyslij("/film", gracz ? gracz.stan() : null).catch(function () {});
+  }
+  function ustaw(g, stary) {
+    if (!g && gracz !== stary) return;
+    gracz = g;
+    stan3();
+    if (!g) setTimeout(lista, 1500);
+  }
+  function pozycje() {
+    return continueWatching().filter(function (it) {
+      return (!on() || isOk(it._id)) && !isBlocked(it._id);
+    }).slice(0, 20).map(function (it) {
+      var s = it.state;
+      var m = /:(\d+):(\d+)$/.exec(s.video_id || "");
+      return {
+        id: it._id,
+        typ: it.type,
+        vid: s.video_id || "",
+        n: it.name || "",
+        e: m && s.video_id !== it._id ? "S" + m[1] + " O" + m[2] : "",
+        p: s.duration ? Math.min(100, Math.round(s.timeOffset / s.duration * 100)) : 0,
+        img: /^https:/.test(it.poster || "") ? it.poster : ""
+      };
+    });
+  }
+  function lista() {
+    var l;
+    try {
+      l = pozycje();
+    } catch (e) {
+      return;
+    }
+    var t2 = JSON.stringify(l);
+    if (t2 === wyslana) return;
+    wyslij("/dalej", l).then(function (r) {
+      return r.ok && (wyslana = t2);
+    }).catch(function () {});
+  }
+  function wykonaj(x) {
+    if (x.c === "noc") return sprawdz();
+    if (x.c === "otworz") {
+      var it = pozycje().filter(function (i) {
+        return i.id === x.v;
+      })[0];
+      if (!it) return;
+      goTab("home");
+      openDetails(it.typ, it.id, {
+        videoId: it.vid,
+        autoStreams: true,
+        graj: true
+      });
+      return;
+    }
+    if (gracz) gracz.polecenie(x.c, x.v);
+  }
+  function pytaj2() {
+    fetch(GLOS2 + "/pilot").then(function (r) {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    }).then(function (l) {
+      l.forEach(function (x) {
+        try {
+          wykonaj(x);
+        } catch (e) {
+          wyslij("/log", {
+            pilot: x.c,
+            blad: String(e && e.message)
+          }).catch(function () {});
+        }
+      });
+      setTimeout(pytaj2, 50);
+    }).catch(function () {
+      return setTimeout(pytaj2, 5e3);
+    });
+  }
+  var dziala2 = false;
+  function pilnuj2() {
+    if (dziala2) return;
+    dziala2 = true;
+    pytaj2();
+    stan3();
+    setTimeout(lista, 3e3);
+    setInterval(function () {
+      if (document.hidden) return;
+      lista();
+    }, 2e4);
+    setInterval(function () {
+      return wyslana = "";
+    }, 12e4);
   }
 
   // src/js/api/tracker.js
@@ -20476,6 +20597,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       });
     }
     function sendNowPlaying() {
+      stan3();
       var d = videoEl.duration;
       nowPlaying({
         title: meta.name || "",
@@ -21424,6 +21546,37 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       clearTimeout(seekCommitTimer);
       seekCommitTimer = setTimeout(commitSeek, 700);
     }
+    function skocz(sek) {
+      var d = videoEl.duration;
+      if (!(d > 0) || !isFinite(d)) return;
+      seekTarget = Math.max(0, Math.min(d - 2, sek));
+      seekRepeats = 0;
+      bar.classList.add("seeking");
+      seekLabel.textContent = fmtTime(seekTarget);
+      showControls(bar);
+      updateTimes();
+      clearTimeout(seekCommitTimer);
+      seekCommitTimer = setTimeout(commitSeek, 700);
+    }
+    var zdalny = {
+      stan: function stan() {
+        var d = videoEl.duration;
+        return {
+          tytul: meta.name || "",
+          odc: opts.isSeries ? "S" + video.season + " O" + video.episode + (video.name || video.title ? " · " + (video.name || video.title) : "") : "",
+          poz: Math.floor((seekTarget === null ? videoEl.currentTime : seekTarget) || 0),
+          dl: d > 0 && isFinite(d) ? Math.floor(d) : 0,
+          pauza: !!videoEl.paused,
+          lektor: settings().lektor !== false,
+          serwer: !!videoEl.serwer51
+        };
+      },
+      polecenie: function polecenie(c, v) {
+        if (!alive) return;
+        if (c === "pauza") togglePlay();else if (c === "skok") skocz((seekTarget === null ? videoEl.currentTime : seekTarget) + (+v || 0));else if (c === "poz") skocz(+v || 0);else if (c === "lektor" && lek) lek.toggle();
+        setTimeout(stan3, 60);
+      }
+    };
     function commitSeek() {
       if (seekTarget === null) return;
       try {
@@ -21669,6 +21822,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         selectAddonSub(s, true);
       }
     });
+    if (!isLive) ustaw(zdalny);
     function selectAddonSub(s, silent) {
       disableEmbeddedSubs();
       var selection = {
@@ -22422,6 +22576,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         clearInterval(nowTimer);
         onSeek(null);
         nowPlaying(null);
+        ustaw(null, zdalny);
         clearInterval(ticker);
         clearInterval(saveTimer);
         clearInterval(watchTimer);
@@ -31503,7 +31658,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           fallbacks: fallbacks || []
         });
       };
-      if (resumeMs > 3e4) {
+      if (opts.graj && resumeMs > 5e3) start4(resumeMs);else if (resumeMs > 3e4) {
         menu(t("Continuar de onde parou?"), [{
           label: t("Continuar de {time}", {
             time: fmtTime(resumeMs / 1e3)
@@ -31556,21 +31711,21 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           });
           if (v) season = v.season || 0;
           if (v && opts.autoStreams) {
-            showStreams(v, true);
+            showStreams(v, true, opts.graj === true);
             return;
           }
         }
         showEpisodes(opts.videoId);
         if (opts.autoStreams) {
           var _v = nextUpVideo();
-          if (_v) showStreams(_v, true);
+          if (_v) showStreams(_v, true, opts.graj === true);
           return;
         }
       } else {
         showStreams({
           id: movieVideoId(),
           title: meta.name
-        }, !!opts.autoStreams);
+        }, !!opts.autoStreams, opts.graj === true);
       }
       if (!opts.autoStreams) focus(watchBtn);
     }).catch(function (e) {
@@ -36976,7 +37131,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2026-12-30T14:30:14.022Z";
+  var BUILD = "2026-12-30T14:55:13.560Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {
@@ -40659,6 +40814,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       if (bootEl) bootEl.parentNode.removeChild(bootEl);
       var initialTab = (window.location.hash || "").replace("#", "") || "home";
       goTab(initialTab);
+      pilnuj2();
       if (isNewProfilePendingLogin() && !isLoggedIn()) {
         clearNewProfileFlag();
         openLogin(function () {

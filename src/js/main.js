@@ -15,6 +15,7 @@ import { AnimeView } from './views/anime.js';
 import { log } from './lib/log.js';
 import { t, init as initI18n } from './lib/i18n.js';
 import * as serwer51 from './lektor/serwer51.js';
+import * as pilot from './lektor/pilot.js';
 import * as nav from './lib/nav.js';
 import { loadVisibleImages } from './lib/dom.js';
 import * as store from './lib/store.js';
@@ -275,6 +276,7 @@ function start() {
     if (bootEl) bootEl.parentNode.removeChild(bootEl);
     const initialTab = (window.location.hash || '').replace('#', '') || 'home';
     router.goTab(initialTab);
+    pilot.pilnuj(); // dopiero po wyborze profilu: lista „Oglądaj dalej” jest osobna dla każdego
     if (profiles.isNewProfilePendingLogin() && !stremio.isLoggedIn()) {
       // Perfil novo: entra na conta Stremio deste perfil (para ter o histórico próprio).
       profiles.clearNewProfileFlag();

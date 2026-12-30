@@ -9,6 +9,8 @@ import * as router from '../router.js';
 const GLOS = 'http://127.0.0.1:8098';
 let adres = '';
 let dziala = false;
+let noc = false; // tryb nocny: serwer wyrównuje głośne i ciche sceny
+let grajacy = null;
 
 export const gotowy = () => dziala;
 export const stan = () => ({ adres: adres, dziala: dziala });
@@ -31,6 +33,14 @@ export function sprawdz() {
   return pytaj(GLOS + '/stan', undefined, 4000)
     .then((s) => {
       adres = s.serwer || '';
+      const n = !!(s.ustawienia && s.ustawienia.noc);
+      if (n !== noc) {
+        noc = n;
+        if (grajacy) {
+          grajacy.noc();
+          toast(noc ? 'Tryb nocny włączony' : 'Tryb nocny wyłączony');
+        }
+      }
       if (!adres) throw new Error('brak');
       return pytaj(adres + '/', undefined, 4000);
     })
@@ -146,14 +156,14 @@ export function create(av, o) {
     zamknijSesje();
     emit(pierwszy ? 'loadstart' : 'seeking');
     emit('waiting');
-    const potrzebny = () => lektor || (film && film.powod && film.koder);
-    Promise.resolve(film || lektor ? null : pytaj(S + '/film', JSON.stringify({ url: url }), 20000).then((f) => moj === nr && (film = f)))
+    const potrzebny = () => lektor || noc || (film && film.powod && film.koder);
+    Promise.resolve(film || lektor || noc ? null : pytaj(S + '/film', JSON.stringify({ url: url }), 20000).then((f) => moj === nr && (film = f)))
       .then(() => {
         if (moj !== nr) return;
         if (!potrzebny()) return wprost(cel);
         const start = Date.now();
         const wyslane = zdania;
-        return pytaj(S + '/sesja', JSON.stringify({ url: url, od: cel, sciezka: sciezka, czekaj: lektor && !zdania, zdania: lektor ? zdania || undefined : [], ust: ust }), 45000).then((s) => {
+        return pytaj(S + '/sesja', JSON.stringify({ url: url, od: cel, sciezka: sciezka, czekaj: lektor && !zdania, zdania: lektor ? zdania || undefined : [], ust: ust, noc: noc }), 45000).then((s) => {
           if (moj !== nr) return pytaj(S + '/sesja/' + s.id + '/koniec', '', 5000).catch(() => {});
           ses = s;
           // napisy przyszły, gdy serwer dopiero otwierał film
@@ -307,7 +317,9 @@ export function create(av, o) {
       // wyłączony lektor: film wraca prosto do źródła, chyba że obraz i tak trzeba przeliczać
       otworz(teraz());
     },
+    noc: () => url && otworz(teraz()),
     destroy: () => {
+      if (grajacy === w) grajacy = null;
       nr++;
       clearInterval(zegar);
       zamknijSesje();
@@ -352,5 +364,6 @@ export function create(av, o) {
     },
   };
   Object.keys(wlasne).forEach((k) => Object.defineProperty(w, k, wlasne[k]));
+  grajacy = w;
   return w;
 }
