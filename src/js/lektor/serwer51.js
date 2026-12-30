@@ -9,10 +9,13 @@ import * as router from '../router.js';
 const GLOS = 'http://127.0.0.1:8098';
 let adres = '';
 let dziala = false;
+let umieTlumaczyc = false; // serwer ma klucz do tłumacza
 let noc = false; // tryb nocny: serwer wyrównuje głośne i ciche sceny
 let grajacy = null;
 
 export const gotowy = () => dziala;
+export const maTlumacza = () => dziala && umieTlumaczyc;
+export const zapytaj = (url, body, ms) => pytaj(url, body, ms);
 export const stan = () => ({ adres: adres, dziala: dziala });
 function pytaj(url, body, ms) {
   return new Promise((ok, zle) => {
@@ -44,7 +47,10 @@ export function sprawdz() {
       if (!adres) throw new Error('brak');
       return pytaj(adres + '/', undefined, 4000);
     })
-    .then((x) => (dziala = !!x.lektor51))
+    .then((x) => {
+      umieTlumaczyc = !!x.tlumacz;
+      return (dziala = !!x.lektor51);
+    })
     .catch(() => (dziala = false));
 }
 // Do zapisu działania: czy telewizor dał nam swój odtwarzacz.

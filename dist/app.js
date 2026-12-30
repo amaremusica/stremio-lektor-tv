@@ -15163,6 +15163,15 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           if (s51) v.zdania([]);
         }
         var n = o.listed();
+        if (n === 0 && o.tlumacz) {
+          var st = p === null && v.currentTime < 5 ? "czeka" : o.tlumacz();
+          if (st === "czeka") return;
+          if (st === "trwa") return say("Lektor: nie ma polskich napisów, tłumaczę angielskie", 5e3);
+          if (st) {
+            if (s51 && brak !== v.src) v.zdania([]), brak = v.src;
+            return say("Lektor: " + st, 8e3);
+          }
+        }
         if (s51 && n === 0 && brak !== v.src) v.zdania([]), brak = v.src;
         if (n === 0 && v.currentTime > 5) say("Lektor: nie ma polskich napisów do tego filmu", 6e3);
         return;
@@ -15234,7 +15243,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         if (o.polish()) return toast("Lektor włączony");
         var n = o.listed();
         if (n) o.pick();
-        toast(n === null ? "Lektor włączony, czekam na napisy" : n ? "Lektor włączony" : "Lektor: nie ma polskich napisów do tego filmu");
+        toast(n === null ? "Lektor włączony, czekam na napisy" : n ? "Lektor włączony" : "Lektor włączony, szukam napisów");
       },
       // inny film lub inne źródło w tym samym odtwarzaczu
       reset: function reset() {
@@ -16509,6 +16518,591 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     };
   }
 
+  // src/js/lektor/serwer51.js
+  var GLOS = "http://127.0.0.1:8098";
+  var adres = "";
+  var dziala = false;
+  var umieTlumaczyc = false;
+  var noc = false;
+  var grajacy = null;
+  var gotowy = function gotowy() {
+    return dziala;
+  };
+  var maTlumacza = function maTlumacza() {
+    return dziala && umieTlumaczyc;
+  };
+  var zapytaj = function zapytaj(url2, body, ms) {
+    return pytaj(url2, body, ms);
+  };
+  var stan2 = function stan2() {
+    return {
+      adres: adres,
+      dziala: dziala
+    };
+  };
+  function pytaj(url2, body, ms) {
+    return new Promise(function (ok, zle) {
+      var t2 = setTimeout(function () {
+        return zle(new Error("serwer nie odpowiada"));
+      }, ms || 15e3);
+      fetch(url2, body === void 0 ? {} : {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/plain"
+        },
+        body: body
+      }).then(function (r) {
+        return r.json().then(function (j) {
+          if (r.ok) return ok(j);
+          var e = new Error(j.blad || "błąd " + r.status);
+          e.status = r.status;
+          zle(e);
+        });
+      }).catch(function (e) {
+        return zle(e instanceof TypeError ? new Error("serwer nie odpowiada") : e);
+      }).then(function () {
+        return clearTimeout(t2);
+      });
+    });
+  }
+  function sprawdz() {
+    return pytaj(GLOS + "/stan", void 0, 4e3).then(function (s) {
+      adres = s.serwer || "";
+      var n = !!(s.ustawienia && s.ustawienia.noc);
+      if (n !== noc) {
+        noc = n;
+        if (grajacy) {
+          grajacy.noc();
+          toast(noc ? "Tryb nocny włączony" : "Tryb nocny wyłączony");
+        }
+      }
+      if (!adres) throw new Error("brak");
+      return pytaj(adres + "/", void 0, 4e3);
+    }).then(function (x) {
+      umieTlumaczyc = !!x.tlumacz;
+      return dziala = !!x.lektor51;
+    }).catch(function () {
+      return dziala = false;
+    });
+  }
+  function samsung() {
+    var w = window.webapis;
+    var a = w && w.avplay;
+    var proba = function proba(f) {
+      try {
+        return String(f()).slice(0, 80);
+      } catch (e) {
+        return "błąd: " + String(e && (e.name || "") + " " + (e.message || "") || e).slice(0, 80);
+      }
+    };
+    return {
+      samsung: !!(a && a.open),
+      webapis: w ? Object.keys(w).slice(0, 20).join(",") : _typeof(w),
+      wersja: a ? proba(function () {
+        return a.getVersion();
+      }) : "",
+      stan: a ? proba(function () {
+        return a.getState();
+      }) : "",
+      tizen: _typeof(window.tizen)
+    };
+  }
+  function klucz() {
+    return pytaj(GLOS + "/klucz", void 0, 4e3).then(function (x) {
+      if (!/^[0-9a-f]{32}$/i.test(x.tmdb || "")) return;
+      saveSettings({
+        tmdbKey: x.tmdb
+      });
+      toast("Klucz TMDB zapisany", 5e3);
+      return fetch(GLOS + "/klucz", {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/plain"
+        },
+        body: ""
+      });
+    }).catch(function () {});
+  }
+  function szukaj() {
+    return pytaj(GLOS + "/szukaj", void 0, 4e3).then(function (x) {
+      if (!x.q) return;
+      goTab("search");
+      var v = tabView("search");
+      if (v && v.search) v.search(x.q);
+    }).catch(function () {});
+  }
+  var wersja = function wersja() {
+    return pytaj(GLOS + "/wersja", void 0, 25e3);
+  };
+  var aktualizuj = function aktualizuj() {
+    return pytaj(GLOS + "/aktualizuj", "", 25e3);
+  };
+  function pilnuj() {
+    if (/Tizen/i.test(navigator.userAgent)) setTimeout(function () {
+      return zapis(samsung());
+    }, 4e3);
+    sprawdz();
+    setInterval(function () {
+      return !document.hidden && sprawdz();
+    }, 1e4);
+    setInterval(function () {
+      return !document.hidden && klucz();
+    }, 5e3);
+    setInterval(function () {
+      return !document.hidden && szukaj();
+    }, 2e3);
+  }
+  function create2(av, o) {
+    var S = adres;
+    var log2 = o.log || function () {};
+    var nasluch = {};
+    var url2 = "";
+    var film = null;
+    var ses = null;
+    var nr = 0;
+    var chce = false;
+    var otwieram = false;
+    var pierwszy = true;
+    var cel = 0;
+    var sciezka = null;
+    var zdania2 = null;
+    var ust = null;
+    var _lektor = settings().lektor !== false;
+    var blad = null;
+    var proby = 0;
+    var skokDo = null;
+    var wTrakcie = {};
+    var pytam = false;
+    var cisza = 0;
+    function emit(type) {
+      (nasluch[type] || []).slice().forEach(function (f) {
+        try {
+          f.call(w, {
+            type: type,
+            target: w
+          });
+        } catch (e) {
+          log2({
+            odtwarzacz: type,
+            blad: String(e && e.message)
+          });
+        }
+      });
+    }
+    function wyslij2() {
+      pytaj(S + "/sesja/" + ses.id, JSON.stringify({
+        zdania: zdania2
+      }), 8e3).catch(function () {});
+    }
+    function zamknijSesje() {
+      if (!ses) return;
+      pytaj(S + "/sesja/" + ses.id + "/koniec", "", 5e3).catch(function () {});
+      ses = null;
+    }
+    var teraz = function teraz() {
+      return otwieram ? cel : ses ? ses.od + av.currentTime : av.currentTime;
+    };
+    function gra(adresFilmu, sek) {
+      skokDo = sek;
+      av.autoplay = chce;
+      av.src = adresFilmu;
+    }
+    function wprost(sek, czemu) {
+      zamknijSesje();
+      if (czemu) {
+        log2({
+          serwer: czemu
+        });
+        toast("Serwer lektora: " + czemu + ". Film gra bez lektora.", 7e3);
+      }
+      gra(url2, sek);
+    }
+    function otworz(sek) {
+      var moj = ++nr;
+      otwieram = true;
+      cel = Math.max(0, sek);
+      blad = null;
+      av.removeAttribute("src");
+      zamknijSesje();
+      emit(pierwszy ? "loadstart" : "seeking");
+      emit("waiting");
+      var potrzebny = function potrzebny() {
+        return _lektor || noc || film && film.powod && film.koder;
+      };
+      Promise.resolve(film || _lektor || noc ? null : pytaj(S + "/film", JSON.stringify({
+        url: url2
+      }), 2e4).then(function (f) {
+        return moj === nr && (film = f);
+      })).then(function () {
+        if (moj !== nr) return;
+        if (!potrzebny()) return wprost(cel);
+        var start5 = Date.now();
+        var wyslane = zdania2;
+        return pytaj(S + "/sesja", JSON.stringify({
+          url: url2,
+          od: cel,
+          sciezka: sciezka,
+          czekaj: _lektor && !zdania2,
+          zdania: _lektor ? zdania2 || void 0 : [],
+          ust: ust,
+          noc: noc
+        }), 45e3).then(function (s) {
+          if (moj !== nr) return pytaj(S + "/sesja/" + s.id + "/koniec", "", 5e3).catch(function () {});
+          ses = s;
+          if (_lektor && zdania2 && zdania2 !== wyslane) wyslij2();
+          film = Object.assign({}, film, s);
+          sciezka = s.sciezka;
+          if (w.otwarto) w.otwarto();
+          log2({
+            serwer: "film",
+            od: Math.round(s.od),
+            ms: Date.now() - start5,
+            obraz: s.przelicza ? s.powod : "bez zmian"
+          });
+          gra(S + s.adres, null);
+        });
+      }).catch(function (e) {
+        return moj === nr && wprost(cel, e.message);
+      });
+    }
+    function otwarty() {
+      if (!otwieram) return;
+      var gdzie = skokDo;
+      skokDo = null;
+      otwieram = false;
+      if (gdzie > 1) av.currentTime = gdzie;
+      if (pierwszy) {
+        pierwszy = false;
+        start4 = Date.now();
+        emit("loadedmetadata");
+        emit("loadeddata");
+      } else {
+        emit("seeked");
+        emit("timeupdate");
+      }
+    }
+    var start4 = 0;
+    function awaria() {
+      var gdzie = teraz();
+      var e = av.error;
+      if (!ses) {
+        otwieram = false;
+        blad = e;
+        return emit("error");
+      }
+      log2({
+        serwer: "odtwarzacz przerwał",
+        blad: e && e.message,
+        przy: Math.round(gdzie)
+      });
+      if (proby++ < 1) return otworz(gdzie);
+      otwieram = true;
+      cel = gdzie;
+      nr++;
+      wprost(gdzie, "telewizor nie odtworzył strumienia");
+    }
+    ["play", "playing", "pause", "waiting", "canplay", "timeupdate", "ended", "seeking", "seeked", "loadedmetadata", "error"].forEach(function (type) {
+      return av.addEventListener(type, function () {
+        if (type === "loadedmetadata") return otwarty();
+        if (type === "error") return awaria();
+        if (otwieram) return;
+        emit(type);
+      });
+    });
+    function dosylaj(s, p) {
+      if (wTrakcie[p.k]) return;
+      wTrakcie[p.k] = 1;
+      var koniec = function koniec() {
+        return delete wTrakcie[p.k];
+      };
+      fetch(GLOS + "/glos", {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/plain"
+        },
+        body: JSON.stringify({
+          t: p.t
+        })
+      }).then(function (r) {
+        return r.ok ? r.blob() : null;
+      }).catch(function () {
+        return null;
+      }).then(function (b) {
+        p.n = (p.n || 0) + 1;
+        return fetch(S + "/sesja/" + s.id + "/glos?k=" + p.k, {
+          method: "POST",
+          headers: {
+            "Content-Type": "text/plain"
+          },
+          body: b || ""
+        });
+      }).then(koniec, koniec);
+    }
+    var zegar = setInterval(function () {
+      var s = ses;
+      if (!s || pytam) return;
+      pytam = true;
+      var dane = {
+        poz: teraz()
+      };
+      if (ust) dane.ust = ust;
+      pytaj(S + "/sesja/" + s.id, JSON.stringify(dane), 5e3).then(function (x) {
+        cisza = 0;
+        if (s !== ses) return;
+        if (x.blad) throw Object.assign(new Error(x.blad), {
+          status: 500
+        });
+        w.stanSerwera = x;
+        x.potrzebne.forEach(function (p) {
+          return dosylaj(s, p);
+        });
+      }).catch(function (e) {
+        if (s !== ses || otwieram) return;
+        cisza++;
+        if (!e.status && cisza < 6) return;
+        cisza = 0;
+        if (proby++ < 2) otworz(teraz());else {
+          var gdzie = teraz();
+          nr++;
+          otwieram = true;
+          cel = gdzie;
+          wprost(gdzie, e.message);
+        }
+      }).then(function () {
+        return pytam = false;
+      });
+    }, 1e3);
+    var w = Object.create(av);
+    Object.assign(w, {
+      serwer51: true,
+      stanSerwera: null,
+      addEventListener: function addEventListener(type, f) {
+        return (nasluch[type] = nasluch[type] || []).push(f);
+      },
+      removeEventListener: function removeEventListener(type, f) {
+        return nasluch[type] = (nasluch[type] || []).filter(function (x) {
+          return x !== f;
+        });
+      },
+      play: function play() {
+        chce = true;
+        av.autoplay = true;
+        if (otwieram && !av.src) return Promise.resolve();
+        return av.play();
+      },
+      pause: function pause() {
+        chce = false;
+        av.autoplay = false;
+        if (otwieram) {
+          av.pause();
+          return emit("pause");
+        }
+        av.pause();
+      },
+      load: function load() {},
+      removeAttribute: function removeAttribute(n) {
+        if (n !== "src") return;
+        nr++;
+        otwieram = false;
+        url2 = "";
+        zamknijSesje();
+        av.removeAttribute("src");
+      },
+      znaneSciezki: function znaneSciezki() {
+        return !!ses;
+      },
+      audioTrackList: function audioTrackList() {
+        return ses ? ses.dzwiek.map(function (x, i) {
+          return {
+            language: x.jezyk,
+            label: x.opis,
+            codec: x.kodek,
+            channels: x.kanaly,
+            sampleRate: 0,
+            enabled: i === sciezka
+          };
+        }) : av.audioTrackList();
+      },
+      selectAudio: function selectAudio(i) {
+        sciezka = i;
+        if (!ses && !otwieram) return av.selectAudio(i);
+        otworz(teraz());
+        return true;
+      },
+      textTrackList: function textTrackList() {
+        return ses ? [] : av.textTrackList();
+      },
+      selectText: function selectText(i) {
+        return ses ? false : av.selectText(i);
+      },
+      // --- dla lektora ---
+      zdania: function zdania(z) {
+        zdania2 = z;
+        if (ses) wyslij2();
+      },
+      ustawienia: function ustawienia(u) {
+        return ust = u;
+      },
+      lektor: function lektor(on2) {
+        if (_lektor === on2) return;
+        _lektor = on2;
+        if (!url2) return;
+        otworz(teraz());
+      },
+      noc: function noc() {
+        return url2 && otworz(teraz());
+      },
+      destroy: function destroy() {
+        if (grajacy === w) grajacy = null;
+        nr++;
+        clearInterval(zegar);
+        zamknijSesje();
+        av.destroy();
+      }
+    });
+    var wlasne = {
+      src: {
+        get: function get() {
+          return url2;
+        },
+        set: function set(v) {
+          url2 = String(v || "");
+          film = null;
+          sciezka = null;
+          zdania2 = null;
+          pierwszy = true;
+          proby = 0;
+          if (url2) otworz(o.start && o.start() || 0);
+        }
+      },
+      currentSrc: {
+        get: function get() {
+          return url2;
+        }
+      },
+      currentTime: {
+        get: teraz,
+        set: function set(sek) {
+          sek = Math.max(0, +sek || 0);
+          if (Date.now() - start4 < 300 && Math.abs(sek - cel) < 1) return;
+          if (!ses && !otwieram) return void (av.currentTime = sek);
+          proby = 0;
+          otworz(sek);
+        }
+      },
+      duration: {
+        get: function get() {
+          return ses ? ses.dlugosc : av.duration;
+        }
+      },
+      paused: {
+        get: function get() {
+          return otwieram ? !chce : av.paused;
+        }
+      },
+      readyState: {
+        get: function get() {
+          return otwieram ? 0 : av.readyState;
+        }
+      },
+      error: {
+        get: function get() {
+          return blad;
+        }
+      },
+      autoplay: {
+        get: function get() {
+          return chce;
+        },
+        set: function set(v) {
+          chce = !!v;
+          av.autoplay = chce;
+        }
+      }
+    };
+    Object.keys(wlasne).forEach(function (k) {
+      return Object.defineProperty(w, k, wlasne[k]);
+    });
+    grajacy = w;
+    return w;
+  }
+
+  // src/js/lektor/tlumacz.js
+  var NAPRZOD = 60;
+  var goly = function goly(t2) {
+    return String(t2 || "").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim();
+  };
+  function tlumacz(o) {
+    var pl = [];
+    var mam = 0;
+    var id = "";
+    var koniec = false;
+    var timer2 = null;
+    var dane = null;
+    var bledy = 0;
+    var numer = function numer() {
+      var t2 = o.czas();
+      var i = o.cues.findIndex(function (c) {
+        return c.end >= t2;
+      });
+      return i < 0 ? o.cues.length - 1 : i;
+    };
+    function potrzeba(gotowe) {
+      if (!dane || gotowe) return true;
+      for (var i = numer(); i < o.cues.length && o.cues[i].start < o.czas() + NAPRZOD; i++) if (dane[i] === void 0 && pl[i] !== void 0) return true;
+      return false;
+    }
+    function przyjmij(s) {
+      if (koniec) return;
+      bledy = 0;
+      id = s.id;
+      s.nowe.forEach(function (x) {
+        return pl[x[0]] = sanitize(x[1]);
+      });
+      mam += s.nowe.length;
+      var gotowe = mam >= s.wszystkich;
+      if (mam && (s.nowe.length || gotowe) && potrzeba(gotowe)) {
+        dane = pl.slice();
+        o.zmiana(o.cues.map(function (c, i) {
+          return {
+            start: c.start,
+            end: c.end,
+            text: pl[i] || ""
+          };
+        }));
+      }
+      if (s.blad) return koniec = true, o.blad(s.blad);
+      if (!gotowe) timer2 = setTimeout(pytaj3, mam ? 2e3 : 700);
+    }
+    function pytaj3() {
+      var start4 = !id;
+      var co = start4 ? {
+        tytul: o.tytul,
+        poz: numer(),
+        napisy: o.cues.map(function (c) {
+          return goly(c.text);
+        })
+      } : {
+        mam: mam,
+        poz: numer()
+      };
+      zapytaj(stan2().adres + "/tlumacz" + (start4 ? "" : "/" + id), JSON.stringify(co), 15e3).then(przyjmij, function (e) {
+        if (koniec) return;
+        if (e.status === 404) {
+          id = "";
+          mam = 0;
+        }
+        if (e.status === 409 || ++bledy > 20) return koniec = true, o.blad(e.message);
+        timer2 = setTimeout(pytaj3, 3e3);
+      });
+    }
+    pytaj3();
+    return function () {
+      koniec = true;
+      clearTimeout(timer2);
+    };
+  }
+
   // src/js/api/skip.js
   var INTRODB = "https://api.introdb.app/segments";
   var ANISKIP = "https://api.aniskip.com/v2/skip-times/";
@@ -17050,7 +17644,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       return false;
     }
   }
-  function create2() {
+  function create3() {
     var options = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
     var AV = window.webapis.avplay;
     var node = h("object", {
@@ -17651,507 +18245,6 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       }
     });
     return api2;
-  }
-
-  // src/js/lektor/serwer51.js
-  var GLOS = "http://127.0.0.1:8098";
-  var adres = "";
-  var dziala = false;
-  var noc = false;
-  var grajacy = null;
-  var gotowy = function gotowy() {
-    return dziala;
-  };
-  var stan2 = function stan2() {
-    return {
-      adres: adres,
-      dziala: dziala
-    };
-  };
-  function pytaj(url2, body, ms) {
-    return new Promise(function (ok, zle) {
-      var t2 = setTimeout(function () {
-        return zle(new Error("serwer nie odpowiada"));
-      }, ms || 15e3);
-      fetch(url2, body === void 0 ? {} : {
-        method: "POST",
-        headers: {
-          "Content-Type": "text/plain"
-        },
-        body: body
-      }).then(function (r) {
-        return r.json().then(function (j) {
-          if (r.ok) return ok(j);
-          var e = new Error(j.blad || "błąd " + r.status);
-          e.status = r.status;
-          zle(e);
-        });
-      }).catch(function (e) {
-        return zle(e instanceof TypeError ? new Error("serwer nie odpowiada") : e);
-      }).then(function () {
-        return clearTimeout(t2);
-      });
-    });
-  }
-  function sprawdz() {
-    return pytaj(GLOS + "/stan", void 0, 4e3).then(function (s) {
-      adres = s.serwer || "";
-      var n = !!(s.ustawienia && s.ustawienia.noc);
-      if (n !== noc) {
-        noc = n;
-        if (grajacy) {
-          grajacy.noc();
-          toast(noc ? "Tryb nocny włączony" : "Tryb nocny wyłączony");
-        }
-      }
-      if (!adres) throw new Error("brak");
-      return pytaj(adres + "/", void 0, 4e3);
-    }).then(function (x) {
-      return dziala = !!x.lektor51;
-    }).catch(function () {
-      return dziala = false;
-    });
-  }
-  function samsung() {
-    var w = window.webapis;
-    var a = w && w.avplay;
-    var proba = function proba(f) {
-      try {
-        return String(f()).slice(0, 80);
-      } catch (e) {
-        return "błąd: " + String(e && (e.name || "") + " " + (e.message || "") || e).slice(0, 80);
-      }
-    };
-    return {
-      samsung: !!(a && a.open),
-      webapis: w ? Object.keys(w).slice(0, 20).join(",") : _typeof(w),
-      wersja: a ? proba(function () {
-        return a.getVersion();
-      }) : "",
-      stan: a ? proba(function () {
-        return a.getState();
-      }) : "",
-      tizen: _typeof(window.tizen)
-    };
-  }
-  function klucz() {
-    return pytaj(GLOS + "/klucz", void 0, 4e3).then(function (x) {
-      if (!/^[0-9a-f]{32}$/i.test(x.tmdb || "")) return;
-      saveSettings({
-        tmdbKey: x.tmdb
-      });
-      toast("Klucz TMDB zapisany", 5e3);
-      return fetch(GLOS + "/klucz", {
-        method: "POST",
-        headers: {
-          "Content-Type": "text/plain"
-        },
-        body: ""
-      });
-    }).catch(function () {});
-  }
-  function szukaj() {
-    return pytaj(GLOS + "/szukaj", void 0, 4e3).then(function (x) {
-      if (!x.q) return;
-      goTab("search");
-      var v = tabView("search");
-      if (v && v.search) v.search(x.q);
-    }).catch(function () {});
-  }
-  var wersja = function wersja() {
-    return pytaj(GLOS + "/wersja", void 0, 25e3);
-  };
-  var aktualizuj = function aktualizuj() {
-    return pytaj(GLOS + "/aktualizuj", "", 25e3);
-  };
-  function pilnuj() {
-    if (/Tizen/i.test(navigator.userAgent)) setTimeout(function () {
-      return zapis(samsung());
-    }, 4e3);
-    sprawdz();
-    setInterval(function () {
-      return !document.hidden && sprawdz();
-    }, 1e4);
-    setInterval(function () {
-      return !document.hidden && klucz();
-    }, 5e3);
-    setInterval(function () {
-      return !document.hidden && szukaj();
-    }, 2e3);
-  }
-  function create3(av, o) {
-    var S = adres;
-    var log2 = o.log || function () {};
-    var nasluch = {};
-    var url2 = "";
-    var film = null;
-    var ses = null;
-    var nr = 0;
-    var chce = false;
-    var otwieram = false;
-    var pierwszy = true;
-    var cel = 0;
-    var sciezka = null;
-    var zdania2 = null;
-    var ust = null;
-    var _lektor = settings().lektor !== false;
-    var blad = null;
-    var proby = 0;
-    var skokDo = null;
-    var wTrakcie = {};
-    var pytam = false;
-    var cisza = 0;
-    function emit(type) {
-      (nasluch[type] || []).slice().forEach(function (f) {
-        try {
-          f.call(w, {
-            type: type,
-            target: w
-          });
-        } catch (e) {
-          log2({
-            odtwarzacz: type,
-            blad: String(e && e.message)
-          });
-        }
-      });
-    }
-    function wyslij2() {
-      pytaj(S + "/sesja/" + ses.id, JSON.stringify({
-        zdania: zdania2
-      }), 8e3).catch(function () {});
-    }
-    function zamknijSesje() {
-      if (!ses) return;
-      pytaj(S + "/sesja/" + ses.id + "/koniec", "", 5e3).catch(function () {});
-      ses = null;
-    }
-    var teraz = function teraz() {
-      return otwieram ? cel : ses ? ses.od + av.currentTime : av.currentTime;
-    };
-    function gra(adresFilmu, sek) {
-      skokDo = sek;
-      av.autoplay = chce;
-      av.src = adresFilmu;
-    }
-    function wprost(sek, czemu) {
-      zamknijSesje();
-      if (czemu) {
-        log2({
-          serwer: czemu
-        });
-        toast("Serwer lektora: " + czemu + ". Film gra bez lektora.", 7e3);
-      }
-      gra(url2, sek);
-    }
-    function otworz(sek) {
-      var moj = ++nr;
-      otwieram = true;
-      cel = Math.max(0, sek);
-      blad = null;
-      av.removeAttribute("src");
-      zamknijSesje();
-      emit(pierwszy ? "loadstart" : "seeking");
-      emit("waiting");
-      var potrzebny = function potrzebny() {
-        return _lektor || noc || film && film.powod && film.koder;
-      };
-      Promise.resolve(film || _lektor || noc ? null : pytaj(S + "/film", JSON.stringify({
-        url: url2
-      }), 2e4).then(function (f) {
-        return moj === nr && (film = f);
-      })).then(function () {
-        if (moj !== nr) return;
-        if (!potrzebny()) return wprost(cel);
-        var start5 = Date.now();
-        var wyslane = zdania2;
-        return pytaj(S + "/sesja", JSON.stringify({
-          url: url2,
-          od: cel,
-          sciezka: sciezka,
-          czekaj: _lektor && !zdania2,
-          zdania: _lektor ? zdania2 || void 0 : [],
-          ust: ust,
-          noc: noc
-        }), 45e3).then(function (s) {
-          if (moj !== nr) return pytaj(S + "/sesja/" + s.id + "/koniec", "", 5e3).catch(function () {});
-          ses = s;
-          if (_lektor && zdania2 && zdania2 !== wyslane) wyslij2();
-          film = Object.assign({}, film, s);
-          sciezka = s.sciezka;
-          if (w.otwarto) w.otwarto();
-          log2({
-            serwer: "film",
-            od: Math.round(s.od),
-            ms: Date.now() - start5,
-            obraz: s.przelicza ? s.powod : "bez zmian"
-          });
-          gra(S + s.adres, null);
-        });
-      }).catch(function (e) {
-        return moj === nr && wprost(cel, e.message);
-      });
-    }
-    function otwarty() {
-      if (!otwieram) return;
-      var gdzie = skokDo;
-      skokDo = null;
-      otwieram = false;
-      if (gdzie > 1) av.currentTime = gdzie;
-      if (pierwszy) {
-        pierwszy = false;
-        start4 = Date.now();
-        emit("loadedmetadata");
-        emit("loadeddata");
-      } else {
-        emit("seeked");
-        emit("timeupdate");
-      }
-    }
-    var start4 = 0;
-    function awaria() {
-      var gdzie = teraz();
-      var e = av.error;
-      if (!ses) {
-        otwieram = false;
-        blad = e;
-        return emit("error");
-      }
-      log2({
-        serwer: "odtwarzacz przerwał",
-        blad: e && e.message,
-        przy: Math.round(gdzie)
-      });
-      if (proby++ < 1) return otworz(gdzie);
-      otwieram = true;
-      cel = gdzie;
-      nr++;
-      wprost(gdzie, "telewizor nie odtworzył strumienia");
-    }
-    ["play", "playing", "pause", "waiting", "canplay", "timeupdate", "ended", "seeking", "seeked", "loadedmetadata", "error"].forEach(function (type) {
-      return av.addEventListener(type, function () {
-        if (type === "loadedmetadata") return otwarty();
-        if (type === "error") return awaria();
-        if (otwieram) return;
-        emit(type);
-      });
-    });
-    function dosylaj(s, p) {
-      if (wTrakcie[p.k]) return;
-      wTrakcie[p.k] = 1;
-      var koniec = function koniec() {
-        return delete wTrakcie[p.k];
-      };
-      fetch(GLOS + "/glos", {
-        method: "POST",
-        headers: {
-          "Content-Type": "text/plain"
-        },
-        body: JSON.stringify({
-          t: p.t
-        })
-      }).then(function (r) {
-        return r.ok ? r.blob() : null;
-      }).catch(function () {
-        return null;
-      }).then(function (b) {
-        p.n = (p.n || 0) + 1;
-        return fetch(S + "/sesja/" + s.id + "/glos?k=" + p.k, {
-          method: "POST",
-          headers: {
-            "Content-Type": "text/plain"
-          },
-          body: b || ""
-        });
-      }).then(koniec, koniec);
-    }
-    var zegar = setInterval(function () {
-      var s = ses;
-      if (!s || pytam) return;
-      pytam = true;
-      var dane = {
-        poz: teraz()
-      };
-      if (ust) dane.ust = ust;
-      pytaj(S + "/sesja/" + s.id, JSON.stringify(dane), 5e3).then(function (x) {
-        cisza = 0;
-        if (s !== ses) return;
-        if (x.blad) throw Object.assign(new Error(x.blad), {
-          status: 500
-        });
-        w.stanSerwera = x;
-        x.potrzebne.forEach(function (p) {
-          return dosylaj(s, p);
-        });
-      }).catch(function (e) {
-        if (s !== ses || otwieram) return;
-        cisza++;
-        if (!e.status && cisza < 6) return;
-        cisza = 0;
-        if (proby++ < 2) otworz(teraz());else {
-          var gdzie = teraz();
-          nr++;
-          otwieram = true;
-          cel = gdzie;
-          wprost(gdzie, e.message);
-        }
-      }).then(function () {
-        return pytam = false;
-      });
-    }, 1e3);
-    var w = Object.create(av);
-    Object.assign(w, {
-      serwer51: true,
-      stanSerwera: null,
-      addEventListener: function addEventListener(type, f) {
-        return (nasluch[type] = nasluch[type] || []).push(f);
-      },
-      removeEventListener: function removeEventListener(type, f) {
-        return nasluch[type] = (nasluch[type] || []).filter(function (x) {
-          return x !== f;
-        });
-      },
-      play: function play() {
-        chce = true;
-        av.autoplay = true;
-        if (otwieram && !av.src) return Promise.resolve();
-        return av.play();
-      },
-      pause: function pause() {
-        chce = false;
-        av.autoplay = false;
-        if (otwieram) {
-          av.pause();
-          return emit("pause");
-        }
-        av.pause();
-      },
-      load: function load() {},
-      removeAttribute: function removeAttribute(n) {
-        if (n !== "src") return;
-        nr++;
-        otwieram = false;
-        url2 = "";
-        zamknijSesje();
-        av.removeAttribute("src");
-      },
-      znaneSciezki: function znaneSciezki() {
-        return !!ses;
-      },
-      audioTrackList: function audioTrackList() {
-        return ses ? ses.dzwiek.map(function (x, i) {
-          return {
-            language: x.jezyk,
-            label: x.opis,
-            codec: x.kodek,
-            channels: x.kanaly,
-            sampleRate: 0,
-            enabled: i === sciezka
-          };
-        }) : av.audioTrackList();
-      },
-      selectAudio: function selectAudio(i) {
-        sciezka = i;
-        if (!ses && !otwieram) return av.selectAudio(i);
-        otworz(teraz());
-        return true;
-      },
-      textTrackList: function textTrackList() {
-        return ses ? [] : av.textTrackList();
-      },
-      selectText: function selectText(i) {
-        return ses ? false : av.selectText(i);
-      },
-      // --- dla lektora ---
-      zdania: function zdania(z) {
-        zdania2 = z;
-        if (ses) wyslij2();
-      },
-      ustawienia: function ustawienia(u) {
-        return ust = u;
-      },
-      lektor: function lektor(on2) {
-        if (_lektor === on2) return;
-        _lektor = on2;
-        if (!url2) return;
-        otworz(teraz());
-      },
-      noc: function noc() {
-        return url2 && otworz(teraz());
-      },
-      destroy: function destroy() {
-        if (grajacy === w) grajacy = null;
-        nr++;
-        clearInterval(zegar);
-        zamknijSesje();
-        av.destroy();
-      }
-    });
-    var wlasne = {
-      src: {
-        get: function get() {
-          return url2;
-        },
-        set: function set(v) {
-          url2 = String(v || "");
-          film = null;
-          sciezka = null;
-          zdania2 = null;
-          pierwszy = true;
-          proby = 0;
-          if (url2) otworz(o.start && o.start() || 0);
-        }
-      },
-      currentSrc: {
-        get: function get() {
-          return url2;
-        }
-      },
-      currentTime: {
-        get: teraz,
-        set: function set(sek) {
-          sek = Math.max(0, +sek || 0);
-          if (Date.now() - start4 < 300 && Math.abs(sek - cel) < 1) return;
-          if (!ses && !otwieram) return void (av.currentTime = sek);
-          proby = 0;
-          otworz(sek);
-        }
-      },
-      duration: {
-        get: function get() {
-          return ses ? ses.dlugosc : av.duration;
-        }
-      },
-      paused: {
-        get: function get() {
-          return otwieram ? !chce : av.paused;
-        }
-      },
-      readyState: {
-        get: function get() {
-          return otwieram ? 0 : av.readyState;
-        }
-      },
-      error: {
-        get: function get() {
-          return blad;
-        }
-      },
-      autoplay: {
-        get: function get() {
-          return chce;
-        },
-        set: function set(v) {
-          chce = !!v;
-          av.autoplay = chce;
-        }
-      }
-    };
-    Object.keys(wlasne).forEach(function (k) {
-      return Object.defineProperty(w, k, wlasne[k]);
-    });
-    grajacy = w;
-    return w;
   }
 
   // src/js/lektor/katalog.js
@@ -19854,10 +19947,10 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     if (!isLive && gotowy() && !use51) zapis({
       serwer: "pominięty: brak odtwarzacza Samsunga"
     });
-    var samsung2 = useAV ? create2({
+    var samsung2 = useAV ? create3({
       live: isLive
     }) : null;
-    var videoEl = use51 ? create3(samsung2, {
+    var videoEl = use51 ? create2(samsung2, {
       start: function start() {
         return pendingStart / 1e3;
       },
@@ -20314,6 +20407,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     var seekRepeats = 0;
     var embedded = null;
     var addonSubs = null;
+    var napisyPelne = false;
+    var tlum = null;
+    var syncScale = 1;
     var currentSub = {
       kind: "off"
     };
@@ -20412,6 +20508,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       return tracksPromise;
     }
     function loadSubtitles() {
+      if (tlum) tlum.stop();
+      tlum = null;
+      napisyPelne = false;
       var forVideo = video;
       var forStream = stream;
       addonSubs = null;
@@ -20434,7 +20533,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         videoSize: hints.videoSize,
         videoHash: hints.videoHash
       };
-      fetchSubtitles(meta.type, video.id, extra, function (list5) {
+      var zDodatkow = fetchSubtitles(meta.type, video.id, extra, function (list5) {
         if (!alive || forVideo !== video || forStream !== stream) return;
         addonSubs = (addonSubs || []).concat(list5);
         autoPick();
@@ -20442,10 +20541,15 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         if (!alive || forVideo !== video || forStream !== stream) return;
         if (!addonSubs) addonSubs = [];
       });
-      if (key()) search(meta.type, video.id, meta, video).then(function (list5) {
+      var zSubdl = key() ? search(meta.type, video.id, meta, video).then(function (list5) {
         if (!alive || forVideo !== video || forStream !== stream || !list5.length) return;
         addonSubs = (addonSubs || []).concat(list5);
         autoPick();
+      }) : null;
+      Promise.all([zDodatkow, zSubdl].map(function (x) {
+        return Promise.resolve(x).catch(function () {});
+      })).then(function () {
+        if (alive && forVideo === video && forStream === stream) napisyPelne = true;
       });
     }
     var autoDone = {
@@ -22134,6 +22238,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         });
         return tr ? polska(tr.lang || tr.language, tr.label) : null;
       },
+      tlumacz: przetlumacz,
       pick: function pick() {
         var s = polishSubs().sort(function (a, b) {
           return releaseInfo(b).score - releaseInfo(a).score;
@@ -22145,6 +22250,65 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       }
     });
     if (!isLive) ustaw(zdalny);
+    function przetlumacz() {
+      if (tlum) return tlum.stan;
+      if (!napisyPelne) return "czeka";
+      if (!maTlumacza() || rememberedTracks().sub === "off") return "";
+      var en = (addonSubs || []).filter(function (x) {
+        return x.url && lang2(x.lang) === "en";
+      }).sort(function (a, b) {
+        return releaseInfo(b).score - releaseInfo(a).score;
+      })[0];
+      if (!en) return "";
+      var moje = tlum = {
+        stan: "trwa",
+        stop: function stop() {}
+      };
+      var aktualne = function aktualne() {
+        return alive && tlum === moje;
+      };
+      var blad = function blad(e) {
+        if (!aktualne()) return;
+        if (moje.sub) return toast("Lektor: tłumaczenie przerwane, " + e, 8e3);
+        moje.stan = "tłumaczenie nie działa, " + e;
+      };
+      load3(en.url, subtitlesProxy(en.url)).then(function (cues) {
+        if (!aktualne()) return;
+        if (!cues.length) throw new Error("puste");
+        moje.stop = tlumacz({
+          tytul: [meta.name, meta.releaseInfo, opts.isSeries ? "S" + video.season + "E" + video.episode : ""].filter(Boolean).join(" "),
+          cues: cues,
+          czas: function czas() {
+            return (videoEl.currentTime || pendingStart / 1e3 || 0) - (moje.sub && currentSub.id === moje.sub.id ? renderer.offset() : 0);
+          },
+          blad: blad,
+          zmiana: function zmiana(nowe) {
+            if (!aktualne()) return;
+            moje.cues = nowe;
+            if (!moje.sub) {
+              moje.sub = {
+                id: "tlumaczenie:" + (en.id || en.url),
+                lang: "pol",
+                addon: "Tłumaczenie AI",
+                label: "Tłumaczenie AI z angielskiego",
+                wczytaj: function wczytaj() {
+                  return Promise.resolve(moje.cues);
+                }
+              };
+              addonSubs = (addonSubs || []).concat(moje.sub);
+              autoDone.sub = true;
+              return selectAddonSub(moje.sub, true);
+            }
+            if (currentSub.id !== moje.sub.id || !currentCues) return;
+            currentCues = nowe;
+            renderer.set(rescale(nowe, syncScale));
+          }
+        });
+      }).catch(function () {
+        return blad("nie udało się pobrać angielskich napisów");
+      });
+      return moje.stan;
+    }
     function selectAddonSub(s, silent) {
       disableEmbeddedSubs();
       var selection = {
@@ -22156,10 +22320,11 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       renderer.clear();
       currentCues = null;
       syncedBefore = null;
+      syncScale = 1;
       autoSyncedId = "";
       syncRequest++;
       renderer.setOffset(savedDelay());
-      load3(s.url, subtitlesProxy(s.url)).then(function (cues) {
+      (s.wczytaj ? s.wczytaj() : load3(s.url, subtitlesProxy(s.url))).then(function (cues) {
         if (!alive || currentSub !== selection) return;
         if (!cues.length) throw new Error("Empty subtitle");
         var signature = [cues.length, cues[0].start, cues[Math.floor(cues.length / 2)].start, cues[cues.length - 1].start];
@@ -22598,7 +22763,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         });
         if (!best2) return !quiet && toast(t("Não deu para sincronizar com segurança: a legenda não bate com a do filme. Tente outra legenda."), 6e3);
         syncedBefore = renderer.offset();
-        renderer.set(rescale(cues, best2.scale));
+        syncScale = best2.scale;
+        renderer.set(rescale(currentCues || cues, best2.scale));
         renderer.setOffset(Math.round(best2.offset * 100) / 100);
         autoSyncedId = mine;
         var v = renderer.offset();
@@ -22899,6 +23065,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         onSeek(null);
         nowPlaying(null);
         ustaw(null, zdalny);
+        if (tlum) tlum.stop();
         clearInterval(ticker);
         clearInterval(saveTimer);
         clearInterval(watchTimer);
@@ -37453,7 +37620,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2026-12-30T15:28:54.589Z";
+  var BUILD = "2026-12-30T15:38:24.177Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {

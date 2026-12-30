@@ -140,7 +140,7 @@ function plynnosc(video) {
   return () => clearInterval(t);
 }
 
-// o: { video, renderer, box, polish() -> czy wybrane napisy są polskie, pick() -> wybiera polskie, listed() -> null | liczba polskich, polskiDzwiek() -> true | false | null (jeszcze nie wiadomo) }
+// o: { video, renderer, box, polish() -> czy wybrane napisy są polskie, pick() -> wybiera polskie, listed() -> null | liczba polskich, polskiDzwiek() -> true | false | null (jeszcze nie wiadomo), tlumacz() -> 'czeka' | 'trwa' | '' (nie da się) | inny tekst = błąd }
 export function create(o) {
   let on = store.settings().lektor !== false;
   let run = null;
@@ -238,6 +238,16 @@ export function create(o) {
         if (s51) v.zdania([]);
       }
       const n = o.listed();
+      if (n === 0 && o.tlumacz) {
+        // płatne tłumaczenie rusza dopiero, gdy wiadomo, że film nie ma polskiej ścieżki
+        const st = p === null && v.currentTime < 5 ? 'czeka' : o.tlumacz();
+        if (st === 'czeka') return;
+        if (st === 'trwa') return say('Lektor: nie ma polskich napisów, tłumaczę angielskie', 5000);
+        if (st) {
+          if (s51 && brak !== v.src) v.zdania([]), (brak = v.src);
+          return say('Lektor: ' + st, 8000);
+        }
+      }
       // serwer czeka chwilę na napisy; gdy ich nie ma, film ma ruszyć od razu
       if (s51 && n === 0 && brak !== v.src) v.zdania([]), (brak = v.src);
       if (n === 0 && v.currentTime > 5) say('Lektor: nie ma polskich napisów do tego filmu', 6000);
@@ -287,7 +297,7 @@ export function create(o) {
       if (o.polish()) return toast('Lektor włączony');
       const n = o.listed();
       if (n) o.pick();
-      toast(n === null ? 'Lektor włączony, czekam na napisy' : n ? 'Lektor włączony' : 'Lektor: nie ma polskich napisów do tego filmu');
+      toast(n === null ? 'Lektor włączony, czekam na napisy' : n ? 'Lektor włączony' : 'Lektor włączony, szukam napisów');
     },
     // inny film lub inne źródło w tym samym odtwarzaczu
     reset: () => {

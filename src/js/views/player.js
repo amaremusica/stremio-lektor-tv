@@ -5,6 +5,7 @@ import { KEY } from '../lib/nav.js';
 import { luna, hasLuna, closeHeavyBackgroundApps } from '../lib/luna.js';
 import { timingMenu, styleMenu, releaseInfo, delayLabel } from '../lib/subtitleTools.js';
 import * as subs from '../lib/subs.js';
+import { tlumacz } from '../lektor/tlumacz.js';
 import * as substyle from '../lib/substyle.js';
 import * as store from '../lib/store.js';
 import { log } from '../lib/log.js';
@@ -396,6 +397,9 @@ function PlayerView(opts) {
   let seekRepeats = 0;
   let embedded = null; // { audio: [], subs: [] } do servidor
   let addonSubs = null;
+  let napisyPelne = false; // odpowiedziały już wszystkie źródła napisów
+  let tlum = null; // tłumaczenie angielskich napisów na serwerze lektora
+  let syncScale = 1;
   let currentSub = { kind: 'off' };
   let currentAudio = null;
   let triedTranscode = false;
@@ -498,6 +502,9 @@ function PlayerView(opts) {
   }
 
   function loadSubtitles() {
+    if (tlum) tlum.stop();
+    tlum = null;
+    napisyPelne = false;
     const forVideo = video;
     const forStream = stream;
     addonSubs = null;
@@ -514,7 +521,7 @@ function PlayerView(opts) {
     }
     const hints = (stream && stream.behaviorHints) || {};
     const extra = { filename: hints.filename, videoSize: hints.videoSize, videoHash: hints.videoHash };
-    addons
+    const zDodatkow = addons
       .fetchSubtitles(meta.type, video.id, extra, (list) => {
         if (!alive || forVideo !== video || forStream !== stream) return;
         addonSubs = (addonSubs || []).concat(list);
@@ -525,12 +532,17 @@ function PlayerView(opts) {
         if (!addonSubs) addonSubs = [];
       });
     // SubDL (Settings → Subtitles), when the user has a key.
-    if (subdl.key())
-      subdl.search(meta.type, video.id, meta, video).then((list) => {
-        if (!alive || forVideo !== video || forStream !== stream || !list.length) return;
-        addonSubs = (addonSubs || []).concat(list);
-        autoPick();
-      });
+    const zSubdl = subdl.key()
+      ? subdl.search(meta.type, video.id, meta, video).then((list) => {
+          if (!alive || forVideo !== video || forStream !== stream || !list.length) return;
+          addonSubs = (addonSubs || []).concat(list);
+          autoPick();
+        })
+      : null;
+    // Lektor tłumaczy angielskie napisy dopiero, gdy odpowiedziały wszystkie źródła.
+    Promise.all([zDodatkow, zSubdl].map((x) => Promise.resolve(x).catch(() => {}))).then(() => {
+      if (alive && forVideo === video && forStream === stream) napisyPelne = true;
+    });
   }
 
   // Seleção automática no estilo do Smart Track Selector do Kai (versão leve).
@@ -2142,6 +2154,7 @@ function PlayerView(opts) {
           else if (videoEl.audioTracks) tr = [].slice.call(videoEl.audioTracks).find((x) => x.enabled);
           return tr ? lektor.polska(tr.lang || tr.language, tr.label) : null;
         },
+        tlumacz: przetlumacz,
         pick: () => {
           const s = polishSubs().sort((a, b) => releaseInfo(b).score - releaseInfo(a).score)[0];
           if (!s) return;
@@ -2153,6 +2166,48 @@ function PlayerView(opts) {
 
   if (!isLive) pilot.ustaw(zdalny);
 
+  function przetlumacz() {
+    if (tlum) return tlum.stan;
+    if (!napisyPelne) return 'czeka';
+    if (!serwer51.maTlumacza() || rememberedTracks().sub === 'off') return '';
+    const en = (addonSubs || []).filter((x) => x.url && lang2(x.lang) === 'en').sort((a, b) => releaseInfo(b).score - releaseInfo(a).score)[0];
+    if (!en) return '';
+    const moje = (tlum = { stan: 'trwa', stop: () => {} });
+    const aktualne = () => alive && tlum === moje;
+    const blad = (e) => {
+      if (!aktualne()) return;
+      if (moje.sub) return toast('Lektor: tłumaczenie przerwane, ' + e, 8000);
+      moje.stan = 'tłumaczenie nie działa, ' + e;
+    };
+    subs
+      .load(en.url, server.subtitlesProxy(en.url))
+      .then((cues) => {
+        if (!aktualne()) return;
+        if (!cues.length) throw new Error('puste');
+        moje.stop = tlumacz({
+          tytul: [meta.name, meta.releaseInfo, opts.isSeries ? 'S' + video.season + 'E' + video.episode : ''].filter(Boolean).join(' '),
+          cues: cues,
+          czas: () => (videoEl.currentTime || pendingStart / 1000 || 0) - (moje.sub && currentSub.id === moje.sub.id ? renderer.offset() : 0),
+          blad: blad,
+          zmiana: (nowe) => {
+            if (!aktualne()) return;
+            moje.cues = nowe;
+            if (!moje.sub) {
+              moje.sub = { id: 'tlumaczenie:' + (en.id || en.url), lang: 'pol', addon: 'Tłumaczenie AI', label: 'Tłumaczenie AI z angielskiego', wczytaj: () => Promise.resolve(moje.cues) };
+              addonSubs = (addonSubs || []).concat(moje.sub);
+              autoDone.sub = true;
+              return selectAddonSub(moje.sub, true);
+            }
+            if (currentSub.id !== moje.sub.id || !currentCues) return;
+            currentCues = nowe;
+            renderer.set(rescale(nowe, syncScale));
+          },
+        });
+      })
+      .catch(() => blad('nie udało się pobrać angielskich napisów'));
+    return moje.stan;
+  }
+
   function selectAddonSub(s, silent) {
     disableEmbeddedSubs();
     const selection = { kind: 'addon', id: s.url || s.id, lang: s.lang };
@@ -2160,11 +2215,11 @@ function PlayerView(opts) {
     renderer.clear();
     currentCues = null;
     syncedBefore = null;
+    syncScale = 1;
     autoSyncedId = '';
     syncRequest++;
     renderer.setOffset(savedDelay());
-    subs
-      .load(s.url, server.subtitlesProxy(s.url))
+    (s.wczytaj ? s.wczytaj() : subs.load(s.url, server.subtitlesProxy(s.url)))
       .then((cues) => {
         if (!alive || currentSub !== selection) return;
         if (!cues.length) throw new Error('Empty subtitle');
@@ -2496,7 +2551,8 @@ function PlayerView(opts) {
         });
         if (!best) return !quiet && toast(t('Não deu para sincronizar com segurança: a legenda não bate com a do filme. Tente outra legenda.'), 6000);
         syncedBefore = renderer.offset();
-        renderer.set(rescale(cues, best.scale));
+        syncScale = best.scale;
+        renderer.set(rescale(currentCues || cues, best.scale));
         // Applied, not saved: it is worked out again each time (a delay you set by hand is saved).
         renderer.setOffset(Math.round(best.offset * 100) / 100);
         autoSyncedId = mine;
@@ -2809,6 +2865,7 @@ function PlayerView(opts) {
       phone.onSeek(null);
       phone.nowPlaying(null);
       pilot.ustaw(null, zdalny);
+      if (tlum) tlum.stop();
       clearInterval(ticker);
       clearInterval(saveTimer);
       clearInterval(watchTimer);
