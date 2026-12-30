@@ -11598,7 +11598,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       return poll(0);
     });
   }
-  var OFF = "Sterowanie z telefonu jest w tej wersji wyłączone. Wpisz klucz na telewizorze.";
+  var OFF = "Sterowanie z telefonu jest w tej wersji wyłączone. Klucz TMDB wkleisz na stronie ustawień lektora: Ustawienia → Playback → Głos, szybkość i głośność.";
   function qrImage(text, size) {
     var qr = (0, import_qrcode_generator.default)(0, "M");
     qr.addData(text);
@@ -16193,6 +16193,22 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       tizen: _typeof(window.tizen)
     };
   }
+  function klucz() {
+    return pytaj(GLOS + "/klucz", void 0, 4e3).then(function (x) {
+      if (!/^[0-9a-f]{32}$/i.test(x.tmdb || "")) return;
+      saveSettings({
+        tmdbKey: x.tmdb
+      });
+      toast("Klucz TMDB zapisany", 5e3);
+      return fetch(GLOS + "/klucz", {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/plain"
+        },
+        body: ""
+      });
+    }).catch(function () {});
+  }
   function pilnuj() {
     if (/Tizen/i.test(navigator.userAgent)) setTimeout(function () {
       return zapis(samsung());
@@ -16201,6 +16217,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     setInterval(function () {
       return !document.hidden && sprawdz();
     }, 1e4);
+    setInterval(function () {
+      return !document.hidden && klucz();
+    }, 5e3);
   }
   function create3(av, o) {
     var S = adres;
@@ -16238,6 +16257,11 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           });
         }
       });
+    }
+    function wyslij() {
+      pytaj(S + "/sesja/" + ses.id, JSON.stringify({
+        zdania: zdania2
+      }), 8e3).catch(function () {});
     }
     function zamknijSesje() {
       if (!ses) return;
@@ -16282,6 +16306,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         if (moj !== nr) return;
         if (!potrzebny()) return wprost(cel);
         var start5 = Date.now();
+        var wyslane = zdania2;
         return pytaj(S + "/sesja", JSON.stringify({
           url: url2,
           od: cel,
@@ -16292,6 +16317,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         }), 45e3).then(function (s) {
           if (moj !== nr) return pytaj(S + "/sesja/" + s.id + "/koniec", "", 5e3).catch(function () {});
           ses = s;
+          if (_lektor && zdania2 && zdania2 !== wyslane) wyslij();
           film = Object.assign({}, film, s);
           sciezka = s.sciezka;
           log2({
@@ -16476,9 +16502,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       // --- dla lektora ---
       zdania: function zdania(z) {
         zdania2 = z;
-        if (ses) pytaj(S + "/sesja/" + ses.id, JSON.stringify({
-          zdania: z
-        }), 8e3).catch(function () {});
+        if (ses) wyslij();
       },
       ustawienia: function ustawienia(u) {
         return ust = u;
@@ -35614,7 +35638,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2026-12-30T11:55:38.230Z";
+  var BUILD = "2026-12-30T12:32:58.550Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {

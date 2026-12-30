@@ -211,7 +211,7 @@ export function start() {
 }
 
 // Kopia z lektorem: sterowanie i klucze z telefonu są wyłączone (usługa słucha tylko na telewizorze).
-export const OFF = 'Sterowanie z telefonu jest w tej wersji wyłączone. Wpisz klucz na telewizorze.';
+export const OFF = 'Sterowanie z telefonu jest w tej wersji wyłączone. Klucz TMDB wkleisz na stronie ustawień lektora: Ustawienia → Playback → Głos, szybkość i głośność.';
 
 // { ip, port, pin, url } for Settings, or null when the service isn't running (after one restart try).
 export function info() {

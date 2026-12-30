@@ -49,10 +49,22 @@ function samsung() {
   };
   return { samsung: !!(a && a.open), webapis: w ? Object.keys(w).slice(0, 20).join(',') : typeof w, wersja: a ? proba(() => a.getVersion()) : '', stan: a ? proba(() => a.getState()) : '', tizen: typeof window.tizen };
 }
+// Klucz TMDB wklejony na stronie ustawień lektora (telefon, komputer).
+function klucz() {
+  return pytaj(GLOS + '/klucz', undefined, 4000)
+    .then((x) => {
+      if (!/^[0-9a-f]{32}$/i.test(x.tmdb || '')) return;
+      store.saveSettings({ tmdbKey: x.tmdb });
+      toast('Klucz TMDB zapisany', 5000);
+      return fetch(GLOS + '/klucz', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '' });
+    })
+    .catch(() => {});
+}
 export function pilnuj() {
   if (/Tizen/i.test(navigator.userAgent)) setTimeout(() => zapisz(samsung()), 4000);
   sprawdz();
   setInterval(() => !document.hidden && sprawdz(), 10000);
+  setInterval(() => !document.hidden && klucz(), 5000);
 }
 
 export function create(av, o) {
@@ -86,6 +98,9 @@ export function create(av, o) {
         log({ odtwarzacz: type, blad: String(e && e.message) });
       }
     });
+  }
+  function wyslij() {
+    pytaj(S + '/sesja/' + ses.id, JSON.stringify({ zdania: zdania }), 8000).catch(() => {});
   }
   function zamknijSesje() {
     if (!ses) return;
@@ -122,9 +137,12 @@ export function create(av, o) {
         if (moj !== nr) return;
         if (!potrzebny()) return wprost(cel);
         const start = Date.now();
+        const wyslane = zdania;
         return pytaj(S + '/sesja', JSON.stringify({ url: url, od: cel, sciezka: sciezka, czekaj: lektor && !zdania, zdania: lektor ? zdania || undefined : [], ust: ust }), 45000).then((s) => {
           if (moj !== nr) return pytaj(S + '/sesja/' + s.id + '/koniec', '', 5000).catch(() => {});
           ses = s;
+          // napisy przyszły, gdy serwer dopiero otwierał film
+          if (lektor && zdania && zdania !== wyslane) wyslij();
           film = Object.assign({}, film, s);
           sciezka = s.sciezka;
           log({ serwer: 'film', od: Math.round(s.od), ms: Date.now() - start, obraz: s.przelicza ? s.powod : 'bez zmian' });
@@ -264,7 +282,7 @@ export function create(av, o) {
     // --- dla lektora ---
     zdania: (z) => {
       zdania = z;
-      if (ses) pytaj(S + '/sesja/' + ses.id, JSON.stringify({ zdania: z }), 8000).catch(() => {});
+      if (ses) wyslij();
     },
     ustawienia: (u) => (ust = u),
     lektor: (on) => {
