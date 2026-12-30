@@ -1,0 +1,228 @@
+// localStorage com JSON e tolerância a falhas, separado por PERFIL.
+// Cada perfil tem sua conta Stremio (histórico/biblioteca), addons e preferências pessoais.
+// O que é da TV (servidor do PC, chaves de API, rolagem) fica compartilhado entre os perfis.
+import { current } from './i18n.js';
+
+const PREFIX = 'kai.';
+
+function rawGet(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(PREFIX + key);
+    return raw === null ? fallback : JSON.parse(raw);
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function rawSet(key, value) {
+  try {
+    if (value === undefined || value === null) window.localStorage.removeItem(PREFIX + key);
+    else window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
+  } catch (e) {
+    /* armazenamento cheio ou bloqueado */
+  }
+}
+
+// ---------- Perfis ----------
+export const COLORS = ['#7b5bf5', '#e5508c', '#2bb6a3', '#f0a030', '#3d8bfd', '#e55353', '#8bc34a', '#9e9e9e'];
+
+function profileKey(id, key) {
+  return 'p.' + id + '.' + key;
+}
+
+// Migração: dados de antes dos perfis viram o primeiro perfil (sem precisar entrar de novo).
+function ensureProfiles() {
+  let list = rawGet('profiles', null);
+  if (list && list.length) return list;
+  const id = 'p' + Date.now().toString(36);
+  const oldAuth = rawGet('auth', null);
+  const email = oldAuth && oldAuth.user && oldAuth.user.email;
+  // Instalação nova: o assistente pede o nome (unnamed). Quem já usava: nome vem do e-mail da conta.
+  list = [email ? { id: id, name: email.split('@')[0], color: COLORS[0] } : { id: id, name: 'Perfil 1', color: COLORS[0], unnamed: true }];
+  ['auth', 'addons', 'library'].forEach((k) => {
+    const v = rawGet(k, null);
+    if (v !== null) rawSet(profileKey(id, k), v);
+    rawSet(k, null);
+  });
+  const oldSettings = rawGet('settings', null);
+  if (oldSettings) {
+    const dev = {};
+    const prof = {};
+    Object.keys(oldSettings).forEach((k) => {
+      // O log remoto é só de desenvolvimento e chaves vazias não precisam ser fixadas.
+      if (k === 'devlogUrl' || oldSettings[k] === '') return;
+      (DEVICE_KEYS.indexOf(k) >= 0 ? dev : prof)[k] = oldSettings[k];
+    });
+    rawSet('device', dev);
+    rawSet(profileKey(id, 'settings'), prof);
+    rawSet('settings', null);
+  }
+  rawSet('profiles', list);
+  rawSet('activeProfile', id);
+  return list;
+}
+
+export function profiles() {
+  return ensureProfiles();
+}
+
+export function activeProfile() {
+  const list = ensureProfiles();
+  const id = rawGet('activeProfile', null);
+  return list.find((p) => p.id === id) || list[0];
+}
+
+export function setActiveProfile(id) {
+  rawSet('activeProfile', id);
+}
+
+export function addProfile(name, color) {
+  const list = ensureProfiles();
+  const p = { id: 'p' + Date.now().toString(36), name: name || 'Perfil ' + (list.length + 1), color: color || COLORS[list.length % COLORS.length] };
+  list.push(p);
+  rawSet('profiles', list);
+  return p;
+}
+
+export function updateProfile(id, patch) {
+  const list = ensureProfiles().map((p) => (p.id === id ? Object.assign({}, p, patch) : p));
+  rawSet('profiles', list);
+}
+
+export function removeProfile(id) {
+  const list = ensureProfiles().filter((p) => p.id !== id);
+  if (!list.length) return false;
+  const pref = 'kai.p.' + id + '.';
+  try {
+    const toDel = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.indexOf(pref) === 0) toDel.push(k);
+    }
+    toDel.forEach((k) => window.localStorage.removeItem(k));
+  } catch (e) {
+    ['auth', 'addons', 'library', 'settings', 'watched', 'track.trakt', 'track.simkl'].forEach((k) => rawSet(profileKey(id, k), null));
+  }
+  rawSet('profiles', list);
+  if (rawGet('activeProfile', null) === id) rawSet('activeProfile', list[0].id);
+  return true;
+}
+
+// Lê/grava dados de um perfil que não é o ativo (ex.: login de outro perfil).
+export function getFor(profileId, key, fallback) {
+  return rawGet(profileKey(profileId, key), fallback);
+}
+
+// ---------- Dados do perfil ativo ----------
+export function get(key, fallback) {
+  return rawGet(profileKey(activeProfile().id, key), fallback);
+}
+
+export function set(key, value) {
+  rawSet(profileKey(activeProfile().id, key), value);
+}
+
+// ---------- Preferências ----------
+// Da TV (iguais para todos os perfis):
+const DEVICE_KEYS = ['serverUrl', 'tmdbKey', 'mdblistKey', 'smoothScroll', 'perfMode', 'devlogUrl', 'lastUpdateCheck', 'askProfile', 'oledProtection', 'wizardDone', 'language', 'traktClientId', 'traktClientSecret', 'simklClientId', 'playerEngine', 'lektor', 'lektorNapisy', 'animeSkipClientId', 'animeSkip', 'librarySource', 'progressSource', 'debridEnabled', 'debridProvider', 'realDebridKey', 'torboxKey', 'premiumizeKey', 'mediaServer', 'mediaServerEnabled', 'mediaServerDeviceId', 'rpdbKey', 'parentalGuide', 'subdlKey', 'screensaver', 'realDebridAuth', 'appFont', 'clock24', 'omdbKey', 'comicvineKey', 'region', 'mangaLangs', 'readerMode', 'suwayomiUrl', 'suwayomiNsfw', 'kidsMode', 'kidsPin', 'kidsMaxAge', 'kidsLimitMin', 'kidsUsage', 'blockedTitles', 'seekrKey', 'streamCacheMB', 'cacheUseUsb', 'lastSpeedMbps'];
+
+const DEFAULT_SETTINGS = {
+  // TV
+  serverUrl: '',
+  tmdbKey: typeof __KAI_TMDB__ !== 'undefined' ? __KAI_TMDB__ : '',
+  mdblistKey: typeof __KAI_MDBLIST__ !== 'undefined' ? __KAI_MDBLIST__ : '',
+  smoothScroll: false, // rolagem animada (mais bonita, mais pesada na TV)
+  perfMode: true, // Performance mode: no animations, no New episodes row, no background sync
+  smartChoice: true, // Watch picks the best source and plays it
+  theme: 'graphite', // see lib/theme.js
+  devlogUrl: typeof __KAI_DEVLOG__ !== 'undefined' ? __KAI_DEVLOG__ : '',
+  language: 'pl', // 'auto' (TV language: Arabic or English) | 'en' | 'ar'
+  // Tracking API apps (trakt.tv/oauth/applications, simkl.com/settings/developer): build or Settings.
+  traktClientId: '', // empty = the app's own keys from the build (api/tracker.js)
+  traktClientSecret: '',
+  simklClientId: '',
+  playerEngine: 'html5', // 'auto' = Samsung AVPlay when present (audio track switching) | 'html5'
+  streamCacheMB: 0, // kopia z lektorem: film prosto ze źródła, bez zapisywania na dysku telewizora. Dalej: -1 = automatic | 0 = off | 256..8192 (local TV / USB disk ring-buffer for 4K pause-to-buffer)
+  cacheUseUsb: true, // automatically use an attached writable USB stick for 4K cache when available
+  lastSpeedMbps: 0, // last measured download speed from Settings -> Test internet
+  askProfile: true, // "Quem está assistindo?" ao abrir
+  oledProtection: false, // OLED burn-in protection: auto-dim on pause & black screensaver
+  wizardDone: false,
+  // Perfil
+  heroSource: 'cinemeta',
+  oled: false,
+  subtitleLangs: ['pol', 'pl'], // lektor czyta polskie napisy
+  lektor: true,
+  lektorNapisy: false,
+  subtitleLang2: [], // optional second subtitle language (e.g. English alongside Arabic)
+  onlyMySubLangs: true, // show only selected languages in player subtitle/audio menus (with "Show all" at bottom)
+  audioLangs: [], // vazio = mantém o áudio padrão do arquivo (original do filme/série)
+  animeAudioLangs: ['jpn', 'ja'], // anime default: Japanese audio
+  subtitleSize: 100,
+  subtitleStripSDH: false,
+  subtitleOpacity: 100,
+  subtitleFont: 'nata',
+  subtitleStyle: 'kai',
+  subtitleColor: '#ffffff',
+  subtitleBold: true,
+  subtitlePosition: 'low',
+  skipMode: 'auto', // auto (default) | prompt | off
+  animeSkip: true, // AniSkip for anime
+  animeSkipClientId: '',
+  librarySource: 'both', // both | trakt | simkl
+  progressSource: 'both',
+  subtitlesAuto: true,
+  localAddons: [],
+  // Integrations from Nuvio. Each user types their own keys; empty = off.
+  debridEnabled: true, // only does something once a key is filled in
+  debridProvider: 'realdebrid',
+  realDebridKey: '',
+  torboxKey: '',
+  premiumizeKey: '',
+  mediaServer: null, // { providerId, address, token, userId, user, name } (no password)
+  mediaServerEnabled: true,
+  rpdbKey: '',
+  parentalGuide: false,
+  // Nuvio features (per profile)
+  homeRows: null, // { order: [], hidden: [] }
+  cwSort: 'recent',
+  mdblistRows: [], // [{ id, name }]
+  ambientMode: false,
+  postPlay: true,
+  streamBadges: null, // { quality, hdr, remux, bitrate, size, audio, codec, lang } → false hides
+  subdlKey: '', // SubDL API key (TV)
+  screensaver: 0, // minutes idle before the screensaver (TV); 0 = off
+  autoNext: true,
+  upNextSeconds: 10,
+  rememberTracks: true,
+  traktWatchlistRow: true,
+  searchHistory: true,
+  cardShape: 'rounded', // rounded | square | soft
+  cardSize: 'medium', // small | medium | large
+  focusStyle: 'glow', // glow | outline | lift
+};
+
+export function settings() {
+  const base = Object.assign({}, DEFAULT_SETTINGS);
+  return Object.assign(base, rawGet('device', {}), get('settings', {}));
+}
+
+// Copies another profile's preferences (subtitles, appearance, home rows, collections order...)
+// into the active one. The Stremio account, history and tracker logins are not copied.
+export function copySettingsFrom(profileId) {
+  const from = getFor(profileId, 'settings', {}) || {};
+  set('settings', JSON.parse(JSON.stringify(from)));
+  ['franchiseOrder', 'franchiseFavs', 'myCollections', 'subDelays'].forEach((k) => {
+    const v = getFor(profileId, k, null);
+    if (v !== null) set(k, JSON.parse(JSON.stringify(v)));
+  });
+}
+
+export function saveSettings(patch) {
+  const dev = rawGet('device', {});
+  const prof = get('settings', {});
+  Object.keys(patch).forEach((k) => ((DEVICE_KEYS.indexOf(k) >= 0 ? dev : prof)[k] = patch[k]));
+  rawSet('device', dev);
+  set('settings', prof);
+  return settings();
+}

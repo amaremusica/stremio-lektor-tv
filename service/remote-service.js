@@ -1,0 +1,1966 @@
+// Phone remote: a TizenBrew service (Node.js 4 on the TV, so plain ES5).
+// - Serves the remote page to phones on the same Wi-Fi at http://<TV IP>:8095
+// - Phones send key presses and text, guarded by a 4-digit PIN shown in the app's Settings.
+// - The app on the TV long-polls /api/events from 127.0.0.1 and replays them as remote keys.
+'use strict';
+
+var http = require('http');
+var os = require('os');
+
+// Bump when the service changes: a running copy compares it with the newest one on GitHub.
+var SERVICE_VERSION = 20;
+var PORT = 8095;
+var HOLD_MS = 25000; // long-poll hold time
+var KEEP = 50; // events kept for late pollers
+var PIN = String(1000 + Math.floor(Math.random() * 9000));
+
+var events = [];
+var browseData = null;
+var nowPlaying = null;
+var nowPlayingAt = 0;
+var nextId = 1;
+var waiting = [];
+
+// The address phones reach the TV on: a home-network (private) IPv4 first, any other IPv4 after.
+function tvIp() {
+  var nets = os.networkInterfaces();
+  var names = Object.keys(nets);
+  var other = '';
+  for (var i = 0; i < names.length; i++) {
+    var list = nets[names[i]];
+    for (var j = 0; j < list.length; j++) {
+      var a = list[j];
+      if (a.family !== 'IPv4' || a.internal) continue;
+      if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address)) return a.address;
+      if (!other) other = a.address;
+    }
+  }
+  return other;
+}
+
+function isLocal(req) {
+  var a = req.socket.remoteAddress || '';
+  return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
+}
+
+// Only the AniSkip client id is forwarded (nothing else from the app).
+function fetchHeaders(req) {
+  var h = { Accept: 'application/json', 'User-Agent': 'stremio-kai-tizen' };
+  var id = String(req.headers['x-client-id'] || '').trim();
+  if (id && /^[\w.\-]{1,128}$/.test(id)) h['X-Client-ID'] = id;
+  return h;
+}
+
+// The Seekr key (seek previews) goes only to api.seekr.tv.
+function seekrHeaders(req, host, h) {
+  var k = String(req.headers['x-api-key'] || '').trim();
+  if (host === 'api.seekr.tv' && k && /^[\w.\-]{1,200}$/.test(k)) h['X-API-Key'] = k;
+  return h;
+}
+
+// GET a small binary file (follows up to 5 redirects, http or https, max 5 MB).
+function fetchBinary(target, hops, done) {
+  var mod = target.protocol === 'http:' ? require('http') : require('https');
+  var port = target.port || (target.protocol === 'http:' ? 80 : 443);
+  var r = mod.get({ hostname: target.hostname, port: port, path: target.path, headers: { 'User-Agent': 'stremio-7m-tizen' }, timeout: 15000 }, function (resp) {
+    if (resp.statusCode >= 300 && resp.statusCode < 400 && resp.headers.location && hops < 5) {
+      resp.resume();
+      var resolved = require('url').resolve((target.protocol || 'https:') + '//' + target.hostname + target.path, resp.headers.location);
+      var next = require('url').parse(resolved);
+      return fetchBinary(next, hops + 1, done);
+    }
+    if (resp.statusCode !== 200) { resp.resume(); return done(new Error('HTTP ' + resp.statusCode)); }
+    var chunks = [], size = 0;
+    resp.on('data', function (c) { size += c.length; if (size > 5242880) { r.abort(); return; } chunks.push(c); });
+    resp.on('end', function () { done(null, Buffer.concat(chunks)); });
+  });
+  r.on('error', function (e) { done(e); });
+  r.on('timeout', function () { r.abort(); });
+}
+
+// Windows-1256 (Arabic) bytes 0x80-0xFF.
+var CP1256 = '€پ‚ƒ„…†‡ˆ‰ٹ‹Œچژڈگ‘’“”•–—ک™ڑ›œ‌‍ں ،¢£¤¥¦§¨©ھ«¬­®¯°±²³´µ¶·¸¹؛»¼½¾؟ہءآأؤإئابةتثجحخدذرزسشصض×طظعغـفقكàلâمنهوçèéêëىيîïًٌٍَôُِ÷ّùْûü‎‏ے';
+
+function decodeSub(buf) {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.slice(2).toString('utf16le');
+  var utf = buf.toString('utf8');
+  if (utf.indexOf('�') < 0) return utf.replace(/^﻿/, '');
+  var out = '';
+  for (var i = 0; i < buf.length; i++) out += buf[i] < 128 ? String.fromCharCode(buf[i]) : CP1256.charAt(buf[i] - 128);
+  return out;
+}
+
+// Reads a ZIP's central directory and returns the best .srt/.vtt/.ass as text (null if none).
+function subFromZip(buf, ep) {
+  try {
+    var eocd = -1;
+    for (var i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+      if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) return null;
+    var count = buf.readUInt16LE(eocd + 10);
+    var pos = buf.readUInt32LE(eocd + 16);
+    var files = [];
+    for (var n = 0; n < count && pos + 46 <= buf.length; n++) {
+      if (buf.readUInt32LE(pos) !== 0x02014b50) break;
+      var method = buf.readUInt16LE(pos + 10);
+      var csize = buf.readUInt32LE(pos + 20);
+      var nameLen = buf.readUInt16LE(pos + 28);
+      var extraLen = buf.readUInt16LE(pos + 30);
+      var commentLen = buf.readUInt16LE(pos + 32);
+      var local = buf.readUInt32LE(pos + 42);
+      var name = buf.slice(pos + 46, pos + 46 + nameLen).toString('utf8');
+      if (/\.(srt|vtt|ass|ssa)$/i.test(name)) files.push({ name: name, method: method, csize: csize, local: local });
+      pos += 46 + nameLen + extraLen + commentLen;
+    }
+    if (!files.length) return null;
+    var pick = files[0];
+    var m = /^S(\d+)E(\d+)$/i.exec(ep);
+    if (m && files.length > 1) {
+      var re = new RegExp('(s0*' + (+m[1]) + '[ ._-]*e0*' + (+m[2]) + '(?!\\d))|(\\b' + (+m[1]) + 'x0*' + (+m[2]) + '(?!\\d))', 'i');
+      for (var k = 0; k < files.length; k++) if (re.test(files[k].name)) { pick = files[k]; break; }
+    }
+    var lh = pick.local;
+    if (buf.readUInt32LE(lh) !== 0x04034b50) return null;
+    var start = lh + 30 + buf.readUInt16LE(lh + 26) + buf.readUInt16LE(lh + 28);
+    var data = buf.slice(start, start + pick.csize);
+    var raw = pick.method === 8 ? require('zlib').inflateRawSync(data) : pick.method === 0 ? data : null;
+    return raw ? decodeSub(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function send(res, status, body, type) {
+  res.writeHead(status, {
+    'Content-Type': type || 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'x-client-id, x-api-key, content-type',
+    'Cache-Control': 'no-store'
+  });
+  res.end(typeof body === 'string' ? body : JSON.stringify(body));
+}
+
+function push(ev) {
+  ev.id = nextId++;
+  events.push(ev);
+  if (events.length > KEEP) events.shift();
+  var w = waiting;
+  waiting = [];
+  w.forEach(function (fn) { fn(); });
+}
+
+function since(id) {
+  return events.filter(function (e) { return e.id > id; });
+}
+
+// ---- Backup of the app's settings (Settings → About → Backup) ----
+// Kept in memory and in a file in the TV's home folder, which reinstalling the app does not touch
+// (the service belongs to TizenBrew). The phone can download it and send one back (PIN).
+var BACKUP_MAX = 6 * 1024 * 1024;
+var backupBlob = null;
+var restoreBlob = null;
+function backupFiles() {
+  var path = require('path');
+  var dirs = [
+    process.env.HOME,
+    '/opt/usr/home/owner/apps_rw/St7MSmsung/data',
+    '/home/owner/apps_rw/St7MSmsung/data',
+    '/home/owner',
+    '/opt/usr/home/owner'
+  ].filter(function (d, i, a) { return d && a.indexOf(d) === i; });
+  return dirs.map(function (d) { return path.join(d, '.stremio7m-backup.json'); });
+}
+// The copy before is kept too (".prev"), so one bad save can never wipe a good backup.
+function saveBackupFile(text) {
+  var fs = require('fs');
+  var list = backupFiles();
+  for (var i = 0; i < list.length; i++) {
+    try {
+      try { fs.writeFileSync(list[i] + '.prev', fs.readFileSync(list[i])); } catch (e0) { /* first copy */ }
+      fs.writeFileSync(list[i], text);
+      return list[i];
+    } catch (e) { /* not writable: try the next folder */ }
+  }
+  return '';
+}
+function backupInfo() {
+  var fs = require('fs');
+  var list = backupFiles();
+  var at = function (t) { try { return JSON.parse(t).at || 0; } catch (e) { return 0; } };
+  for (var i = 0; i < list.length; i++) {
+    try {
+      var cur = fs.readFileSync(list[i], 'utf8');
+      var prev = '';
+      try { prev = fs.readFileSync(list[i] + '.prev', 'utf8'); } catch (e1) { /* none */ }
+      return { file: list[i], at: at(cur), prevAt: prev ? at(prev) : 0 };
+    } catch (e) { /* not here */ }
+  }
+  return { file: '', at: backupBlob ? at(backupBlob) : 0, prevAt: 0 };
+}
+function loadBackupFile() {
+  var fs = require('fs');
+  var list = backupFiles();
+  for (var i = 0; i < list.length; i++) {
+    try { return fs.readFileSync(list[i], 'utf8'); } catch (e) { /* not there */ }
+  }
+  return null;
+}
+function isBackup(text) {
+  try {
+    var o = JSON.parse(text);
+    return !!(o && o.app === 'stremio7m' && o.data && typeof o.data === 'object');
+  } catch (e) {
+    return false;
+  }
+}
+
+function readBody(req, cb, limit) {
+  var data = '';
+  req.on('data', function (c) {
+    data += c;
+    if (data.length > (limit || 4096)) req.destroy();
+  });
+  req.on('end', function () { cb(data); });
+}
+
+// ---- Web requests of manga plugins (see /api/phttp) ----
+var BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+// ---------- Subtitle timeline of a video file (for automatic subtitle sync) ----------
+// A Matroska (.mkv) file keeps an index ("Cues") that mkvmerge fills with one entry per subtitle line:
+// when it starts and how long it stays. Reading only the file's start and that index (a few hundred KB,
+// with HTTP range requests) gives the timing of every line of the film's own subtitles, without
+// downloading the film. The app lines its add-on subtitle up against it. Written from the Matroska spec.
+var MKV = {
+  EBML: 0x1A45DFA3, SEGMENT: 0x18538067, SEEKHEAD: 0x114D9B74, SEEK: 0x4DBB, SEEKID: 0x53AB, SEEKPOS: 0x53AC,
+  INFO: 0x1549A966, TIMESCALE: 0x2AD7B1, TRACKS: 0x1654AE6B, TRACK: 0xAE, TNUM: 0xD7, TTYPE: 0x83, CODEC: 0x86,
+  LANG: 0x22B59C, LANGBCP: 0x22B59D, TNAME: 0x536E, FORCED: 0x55AA, CUES: 0x1C53BB6B, CUEPOINT: 0xBB,
+  CUETIME: 0xB3, CUEPOS: 0xB7, CUETRACK: 0xF7, CUEDUR: 0xB2, CLUSTER: 0x1F43B675
+};
+var subTimelineCache = {};
+var subTimelineOrder = [];
+
+function rangeGet(target, start, end, hops, done) {
+  var mod = target.protocol === 'http:' ? require('http') : require('https');
+  var finished = false;
+  var finish = function (err, buf, total) {
+    if (finished) return;
+    finished = true;
+    done(err, buf, total);
+  };
+  var r = mod.request({ method: 'GET', hostname: target.hostname, port: target.port || (target.protocol === 'http:' ? 80 : 443), path: target.path, headers: { 'User-Agent': BROWSER_UA, Range: 'bytes=' + start + '-' + end, Accept: '*/*' }, timeout: 20000 }, function (resp) {
+    var loc = resp.headers.location;
+    if (resp.statusCode >= 300 && resp.statusCode < 400 && loc && hops < 6) {
+      resp.resume();
+      return rangeGet(require('url').parse(require('url').resolve(target.protocol + '//' + target.host + target.path, loc)), start, end, hops + 1, finish);
+    }
+    if (resp.statusCode !== 206 && resp.statusCode !== 200) {
+      resp.resume();
+      return finish(new Error('HTTP ' + resp.statusCode));
+    }
+    var total = 0;
+    var cr = /\/(\d+)\s*$/.exec(String(resp.headers['content-range'] || ''));
+    if (cr) total = +cr[1];
+    else if (resp.statusCode === 200) total = +resp.headers['content-length'] || 0;
+    var want = end - start + 1;
+    var chunks = [];
+    var size = 0;
+    resp.on('data', function (c) {
+      chunks.push(c);
+      size += c.length;
+      // A server that ignores Range sends the whole file: stop once we have the part we asked for.
+      if (size >= want) {
+        try { r.abort(); } catch (e) {}
+        var b = Buffer.concat(chunks);
+        finish(null, resp.statusCode === 200 ? b.slice(start, start + want) : b.slice(0, want), total);
+      }
+    });
+    resp.on('end', function () { finish(null, Buffer.concat(chunks).slice(0, want), total); });
+    resp.on('error', function (e) { finish(e); });
+  });
+  r.on('timeout', function () { r.abort(); finish(new Error('timeout')); });
+  r.on('error', function (e) { finish(e); });
+  r.end();
+}
+
+// EBML variable-length numbers. Ids keep their marker bits; sizes drop them.
+function ebmlId(b, p) {
+  var f = b[p];
+  if (f === undefined) return null;
+  var len = f & 0x80 ? 1 : f & 0x40 ? 2 : f & 0x20 ? 3 : f & 0x10 ? 4 : 0;
+  if (!len || p + len > b.length) return null;
+  var v = 0;
+  for (var i = 0; i < len; i++) v = v * 256 + b[p + i];
+  return { v: v, len: len };
+}
+function ebmlSize(b, p) {
+  var f = b[p];
+  if (f === undefined) return null;
+  var len = 1;
+  var mask = 0x80;
+  while (len <= 8 && !(f & mask)) { len++; mask >>= 1; }
+  if (len > 8 || p + len > b.length) return null;
+  var v = f & (mask - 1);
+  var all = v === mask - 1;
+  for (var i = 1; i < len; i++) { v = v * 256 + b[p + i]; if (b[p + i] !== 0xff) all = false; }
+  return { v: all ? -1 : v, len: len };
+}
+// Elements between `from` and `to`: [{ id, start (data), end }]; stops at the first one cut off.
+function ebmlChildren(b, from, to) {
+  var out = [];
+  var p = from;
+  while (p < to) {
+    var id = ebmlId(b, p);
+    if (!id) break;
+    var sz = ebmlSize(b, p + id.len);
+    if (!sz) break;
+    var ds = p + id.len + sz.len;
+    var de = sz.v < 0 ? to : ds + sz.v;
+    out.push({ id: id.v, start: ds, end: de, cut: de > b.length });
+    if (de > b.length) break;
+    p = de;
+  }
+  return out;
+}
+function ebmlUint(b, e) {
+  var v = 0;
+  for (var i = e.start; i < e.end && i < b.length; i++) v = v * 256 + b[i];
+  return v;
+}
+function ebmlStr(b, e) {
+  return b.slice(e.start, Math.min(e.end, b.length)).toString('utf8').replace(/\u0000+$/, '');
+}
+function firstOf(list, id) {
+  for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+  return null;
+}
+
+function parseTracks(b, el) {
+  var out = [];
+  ebmlChildren(b, el.start, Math.min(el.end, b.length)).forEach(function (te) {
+    if (te.id !== MKV.TRACK) return;
+    var k = ebmlChildren(b, te.start, Math.min(te.end, b.length));
+    var g = function (id) { return firstOf(k, id); };
+    var type = g(MKV.TTYPE) ? ebmlUint(b, g(MKV.TTYPE)) : 0;
+    if (type !== 17) return; // subtitles only
+    out.push({
+      number: g(MKV.TNUM) ? ebmlUint(b, g(MKV.TNUM)) : 0,
+      codec: g(MKV.CODEC) ? ebmlStr(b, g(MKV.CODEC)) : '',
+      lang: g(MKV.LANGBCP) ? ebmlStr(b, g(MKV.LANGBCP)) : g(MKV.LANG) ? ebmlStr(b, g(MKV.LANG)) : 'eng',
+      name: g(MKV.TNAME) ? ebmlStr(b, g(MKV.TNAME)) : '',
+      forced: g(MKV.FORCED) ? ebmlUint(b, g(MKV.FORCED)) === 1 : false
+    });
+  });
+  return out;
+}
+
+// done(err, { tracks: [{ number, codec, lang, name, forced, cues: [[startMs, durationMs], ...] }] })
+function subtitleTimeline(mediaUrl, done) {
+  if (subTimelineCache[mediaUrl]) return done(null, subTimelineCache[mediaUrl]);
+  var target = require('url').parse(mediaUrl);
+  if ((target.protocol !== 'http:' && target.protocol !== 'https:') || !target.hostname) return done(new Error('bad url'));
+  var HEAD = 262143;
+  rangeGet(target, 0, HEAD, 0, function (err, b, total) {
+    if (err) return done(err);
+    var top = ebmlChildren(b, 0, b.length);
+    if (!top.length || top[0].id !== MKV.EBML) return done(new Error('not a Matroska file'));
+    var seg = firstOf(top, MKV.SEGMENT);
+    if (!seg) return done(new Error('no segment'));
+    var segStart = seg.start;
+    var kids = ebmlChildren(b, segStart, b.length);
+    var scale = 1000000;
+    var info = firstOf(kids, MKV.INFO);
+    if (info && !info.cut) {
+      var ts = firstOf(ebmlChildren(b, info.start, info.end), MKV.TIMESCALE);
+      if (ts) scale = ebmlUint(b, ts) || scale;
+    }
+    var seeks = {};
+    var sh = firstOf(kids, MKV.SEEKHEAD);
+    if (sh) {
+      ebmlChildren(b, sh.start, Math.min(sh.end, b.length)).forEach(function (s) {
+        if (s.id !== MKV.SEEK) return;
+        var k = ebmlChildren(b, s.start, s.end);
+        var idEl = firstOf(k, MKV.SEEKID);
+        var posEl = firstOf(k, MKV.SEEKPOS);
+        if (idEl && posEl) seeks[ebmlUint(b, idEl)] = segStart + ebmlUint(b, posEl);
+      });
+    }
+    // Read an element at an absolute position (its header first, then the whole thing, up to 12 MB).
+    function readAt(pos, cb) {
+      rangeGet(target, pos, pos + 31, 0, function (e1, h) {
+        if (e1 || !h || h.length < 4) return cb(e1 || new Error('short'));
+        var id = ebmlId(h, 0);
+        var sz = id && ebmlSize(h, id.len);
+        if (!sz || sz.v < 0 || sz.v > 12582912) return cb(new Error('bad element'));
+        var hl = id.len + sz.len;
+        rangeGet(target, pos, pos + hl + sz.v - 1, 0, function (e2, full) {
+          if (e2 || !full) return cb(e2 || new Error('read'));
+          cb(null, full, { id: id.v, start: hl, end: hl + sz.v });
+        });
+      });
+    }
+    function withTracks(cb) {
+      var tr = firstOf(kids, MKV.TRACKS);
+      if (tr && !tr.cut) return cb(parseTracks(b, tr));
+      if (!seeks[MKV.TRACKS]) return cb([]);
+      readAt(seeks[MKV.TRACKS], function (e, buf, el) { cb(e ? [] : parseTracks(buf, el)); });
+    }
+    withTracks(function (tracks) {
+      tracks = tracks.filter(function (t) { return !/PGS|VOBSUB|DVB/i.test(t.codec); });
+      if (!tracks.length) return done(new Error('no text subtitles in the file'));
+      var cuesPos = seeks[MKV.CUES];
+      if (!cuesPos) return done(new Error('no index'));
+      readAt(cuesPos, function (e, buf, el) {
+        if (e) return done(e);
+        if (el.id !== MKV.CUES) return done(new Error('index not found'));
+        var byTrack = {};
+        tracks.forEach(function (t) { byTrack[t.number] = t; t.cues = []; });
+        var ms = scale / 1000000;
+        ebmlChildren(buf, el.start, el.end).forEach(function (cp) {
+          if (cp.id !== MKV.CUEPOINT) return;
+          var k = ebmlChildren(buf, cp.start, cp.end);
+          var timeEl = firstOf(k, MKV.CUETIME);
+          if (!timeEl) return;
+          var tm = ebmlUint(buf, timeEl) * ms;
+          k.forEach(function (p) {
+            if (p.id !== MKV.CUEPOS) return;
+            var pk = ebmlChildren(buf, p.start, p.end);
+            var trEl = firstOf(pk, MKV.CUETRACK);
+            var t = trEl && byTrack[ebmlUint(buf, trEl)];
+            if (!t) return;
+            var durEl = firstOf(pk, MKV.CUEDUR);
+            t.cues.push([Math.round(tm), durEl ? Math.round(ebmlUint(buf, durEl) * ms) : 0]);
+          });
+        });
+        var out = { tracks: tracks.filter(function (t) { return t.cues.length >= 20; }) };
+        if (!out.tracks.length) return done(new Error('the index has no subtitle lines'));
+        out.tracks.forEach(function (t) { t.cues.sort(function (a, c) { return a[0] - c[0]; }); });
+        subTimelineCache[mediaUrl] = out;
+        subTimelineOrder.push(mediaUrl);
+        if (subTimelineOrder.length > 4) delete subTimelineCache[subTimelineOrder.shift()];
+        done(null, out);
+      });
+    });
+  });
+}
+
+var SKIP_HEADERS = { host: 1, 'content-length': 1, connection: 1, 'accept-encoding': 1, 'transfer-encoding': 1 };
+
+// ---- 4K Pause-to-Buffer Disk Ring-Buffer Proxy (local only, Samsung TV) ----
+// Keeps a fixed-size temporary ring file on USB (when plugged in & writable) or internal TV storage
+// (25% behind playback for instant rewind, 75% ahead so pausing for 10+ minutes prefetches ahead).
+// Uses ONE persistent full-speed HTTP/HTTPS stream (zero per-chunk TLS handshakes, zero CDN throttling)
+// with async non-blocking sequential USB writes (zero exFAT sparse holes). Deleted on stop/exit.
+var CACHE_CHUNK = 256 * 1024; // 256 KB slots
+var READ_RAM_MAX = 48; // 12 MB RAM cushion right at AVPlay's playback position
+var READ_AHEAD_TARGET = 32; // pre-load 8 MB from USB into RAM ahead of readChunk
+var WRITE_Q_MAX = 24; // max 6 MB queued USB writes in RAM
+var WRITE_HOLD_MS = 250; // yield USB 100% to AVPlay reads for 250ms after seek/resume
+var cacheSess = null;
+
+function allocBuf(n) {
+  return Buffer.alloc ? Buffer.alloc(n) : new Buffer(n);
+}
+
+function usbMountDirs() {
+  var fs = require('fs');
+  var path = require('path');
+  var out = [];
+  var add = function (p) { if (p && out.indexOf(p) < 0) out.push(p); };
+  // 1) Parse /proc/mounts to discover real USB mount points on any Samsung Tizen version.
+  try {
+    var lines = fs.readFileSync('/proc/mounts', 'utf8').split('\n');
+    for (var m = 0; m < lines.length; m++) {
+      var parts = lines[m].trim().split(/\s+/);
+      if (parts.length < 3) continue;
+      var dev = parts[0];
+      var mp = parts[1].replace(/\\040/g, ' ');
+      var fstype = parts[2].toLowerCase();
+      if (/^\/dev\/sd[a-z]/i.test(dev) || /usb/i.test(mp) || fstype === 'exfat' || fstype === 'vfat' || fstype === 'ntfs' || fstype === 'fuseblk') {
+        if (/^\/(opt\/usr\/media|opt\/storage|dtv\/usb|mnt|media|run\/media)/i.test(mp)) add(mp);
+      }
+    }
+  } catch (eM) {}
+  // 2) Scan known Samsung Tizen USB parent folders as well.
+  var roots = ['/opt/usr/media/USB', '/opt/storage/usb', '/dtv/usb', '/mnt/usb', '/media'];
+  for (var i = 0; i < roots.length; i++) {
+    try {
+      var list = fs.readdirSync(roots[i]);
+      for (var j = 0; j < list.length; j++) {
+        var p = path.join(roots[i], list[j]);
+        try {
+          if (fs.statSync(p).isDirectory()) add(p);
+        } catch (e1) {}
+      }
+    } catch (e0) {}
+  }
+  return out;
+}
+
+function internalCacheDirs() {
+  var path = require('path');
+  var baseDir = typeof __dirname === 'string' && __dirname && __dirname !== '.' ? __dirname : '';
+  var cwd = '';
+  try { cwd = process.cwd(); } catch (e) {}
+  var list = [
+    // Samsung Tizen sandbox-writable app data directories (allowed without extra privileges).
+    '/opt/usr/home/owner/apps_rw/St7MSmsung/data',
+    '/home/owner/apps_rw/St7MSmsung/data',
+    '/opt/usr/home/owner/apps_rw/St7MSmsung/shared/data',
+    '/home/owner/apps_rw/St7MSmsung/shared/data',
+    '/opt/usr/apps/St7MSmsung/data',
+    baseDir ? path.resolve(baseDir, '../data') : '',
+    baseDir ? path.resolve(baseDir, '../../data') : '',
+    baseDir ? path.resolve(baseDir, '../shared/data') : '',
+    cwd ? path.resolve(cwd, 'data') : '',
+    cwd ? path.resolve(cwd, '../data') : '',
+    cwd,
+    process.env.HOME,
+    '/home/owner',
+    '/opt/usr/home/owner',
+    '/tmp',
+    os.tmpdir && os.tmpdir()
+  ];
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && out.indexOf(list[i]) < 0) out.push(list[i]);
+  }
+  return out;
+}
+
+function cacheFileCandidates(useUsb) {
+  var path = require('path');
+  var out = [];
+  if (useUsb) {
+    usbMountDirs().forEach(function (d) { out.push({ file: path.join(d, '.stremio7m-cache.bin'), dir: d, storage: 'usb' }); });
+  }
+  internalCacheDirs().forEach(function (d) { out.push({ file: path.join(d, '.stremio7m-cache.bin'), dir: d, storage: 'internal' }); });
+  return out;
+}
+
+// Clean up any leftover temp cache file from a previous crash/power-off (both USB and internal).
+(function cleanStaleCache() {
+  var fs = require('fs');
+  cacheFileCandidates(true).forEach(function (item) {
+    try { fs.unlinkSync(item.file); } catch (e) {}
+  });
+})();
+
+function finalizeCacheClose(sess) {
+  if (!sess) return;
+  if (sess.writeHoldTimer) { clearTimeout(sess.writeHoldTimer); sess.writeHoldTimer = null; }
+  if (sess.fd !== null) {
+    try { require('fs').closeSync(sess.fd); } catch (e) {}
+    sess.fd = null;
+  }
+  if (sess.file) {
+    try { require('fs').unlinkSync(sess.file); } catch (e) {}
+    sess.file = '';
+  }
+  sess.pendingMem = {};
+  sess.readCache = {};
+  sess.readCacheCount = 0;
+  sess.readQ = [];
+  sess.readInFlight = {};
+  sess.writeQ = [];
+  sess.memSlots = null;
+  sess.chunkToSlot = {};
+}
+
+function stopUpstream(sess) {
+  if (!sess) return;
+  if (sess.retryTimer) { clearTimeout(sess.retryTimer); sess.retryTimer = null; }
+  var req = sess.upReq;
+  sess.upReq = null;
+  sess.upResp = null;
+  sess.upPaused = false;
+  sess.streamBuf = null;
+  sess.streamFilled = 0;
+  sess.streamChunk = -1;
+  sess.speedBps = 0;
+  if (req) { try { req.abort(); } catch (e) {} }
+}
+
+function destroyCacheSess(sess) {
+  if (!sess || sess.closed) return;
+  sess.closed = true;
+  stopUpstream(sess);
+  if (sess.writeHoldTimer) { clearTimeout(sess.writeHoldTimer); sess.writeHoldTimer = null; }
+  sess.writeQ = [];
+  var rq = sess.readQ || [];
+  sess.readQ = [];
+  sess.readInFlight = {};
+  rq.forEach(function (job) {
+    (job.cbs || []).forEach(function (fn) { try { fn(new Error('closed'), null); } catch (e) {} });
+  });
+  var w = sess.waiters;
+  sess.waiters = [];
+  w.forEach(function (fn) { try { fn(); } catch (e) {} });
+  var rw = sess.readyWaiters || [];
+  sess.readyWaiters = [];
+  rw.forEach(function (fn) { try { fn(new Error('closed')); } catch (e) {} });
+  if (cacheSess === sess) cacheSess = null;
+  if (!sess.diskBusy) finalizeCacheClose(sess);
+}
+
+function notifyCacheWaiters(sess) {
+  var w = sess.waiters;
+  sess.waiters = [];
+  for (var i = 0; i < w.length; i++) {
+    try { w[i](); } catch (e) {}
+  }
+}
+
+function openCacheFile(useUsb) {
+  var fs = require('fs');
+  var list = cacheFileCandidates(useUsb);
+  for (var i = 0; i < list.length; i++) {
+    try {
+      var fd = fs.openSync(list[i].file, 'w+');
+      return { fd: fd, file: list[i].file, storage: list[i].storage };
+    } catch (e) { /* try next writable folder */ }
+  }
+  // Fallback: service-side RAM ring buffer (up to 80 MB, separate from the browser's RAM).
+  return { fd: null, file: '', storage: 'ram' };
+}
+
+function probeDiskCache(useUsb) {
+  var fs = require('fs');
+  var path = require('path');
+  var usbDirs = useUsb ? usbMountDirs() : [];
+  var all = usbDirs.map(function (d) { return { dir: d, storage: 'usb' }; }).concat(
+    internalCacheDirs().map(function (d) { return { dir: d, storage: 'internal' }; })
+  );
+  var testBuf = allocBuf(1024 * 1024); // 1 MB write probe
+  var usbErr = '';
+  var firstErr = '';
+  for (var i = 0; i < all.length; i++) {
+    var f = path.join(all[i].dir, '.stremio7m-probe.tmp');
+    try {
+      var t0 = Date.now();
+      var fd = fs.openSync(f, 'w+');
+      fs.writeSync(fd, testBuf, 0, testBuf.length, 0);
+      fs.closeSync(fd);
+      fs.unlinkSync(f);
+      var ms = Math.max(1, Date.now() - t0);
+      return {
+        ok: true,
+        version: SERVICE_VERSION,
+        storage: all[i].storage,
+        usbFound: usbDirs.length > 0,
+        usbMounts: usbDirs.slice(0, 4),
+        usbErr: usbErr,
+        path: all[i].dir,
+        writeMbps: Math.round((testBuf.length * 8) / (ms / 1000) / 1e6)
+      };
+    } catch (e) {
+      var msg = (e && (e.code || e.message)) || 'err';
+      if (all[i].storage === 'usb' && !usbErr) usbErr = all[i].dir + ': ' + msg;
+      if (!firstErr) firstErr = all[i].dir + ': ' + msg;
+      try { fs.unlinkSync(f); } catch (e2) {}
+    }
+  }
+  // Disk paths unavailable: RAM ring-buffer fallback (80 MB) still works in the Node service!
+  return {
+    ok: true,
+    version: SERVICE_VERSION,
+    storage: 'ram',
+    usbFound: usbDirs.length > 0,
+    usbMounts: usbDirs.slice(0, 4),
+    usbErr: usbErr,
+    firstErr: firstErr,
+    path: 'RAM (80 MB)',
+    writeMbps: 0
+  };
+}
+
+function probeMediaUrl(rawUrl, hops, done) {
+  var target = require('url').parse(rawUrl);
+  if ((target.protocol !== 'http:' && target.protocol !== 'https:') || !target.hostname) return done(new Error('bad url'));
+  var mod = target.protocol === 'http:' ? require('http') : require('https');
+  var finished = false;
+  var finish = function (err, info) {
+    if (finished) return;
+    finished = true;
+    done(err, info);
+  };
+  var r = mod.request({
+    method: 'GET',
+    hostname: target.hostname,
+    port: target.port || (target.protocol === 'http:' ? 80 : 443),
+    path: target.path,
+    headers: { 'User-Agent': BROWSER_UA, Range: 'bytes=0-0', Accept: '*/*' },
+    timeout: 15000
+  }, function (resp) {
+    var loc = resp.headers.location;
+    if (resp.statusCode >= 300 && resp.statusCode < 400 && loc && hops < 6) {
+      resp.resume();
+      var next = require('url').resolve(target.protocol + '//' + target.host + target.path, loc);
+      return probeMediaUrl(next, hops + 1, finish);
+    }
+    resp.resume();
+    if (resp.statusCode !== 206 && resp.statusCode !== 200) return finish(new Error('HTTP ' + resp.statusCode));
+    var total = 0;
+    var cr = /\/(\d+)\s*$/.exec(String(resp.headers['content-range'] || ''));
+    if (cr) total = +cr[1];
+    else if (resp.statusCode === 200) total = +resp.headers['content-length'] || 0;
+    if (!(total > 0)) return finish(new Error('unknown size'));
+    finish(null, {
+      url: rawUrl,
+      totalBytes: total,
+      contentType: resp.headers['content-type'] || 'video/x-matroska',
+      acceptRanges: resp.statusCode === 206 || String(resp.headers['accept-ranges'] || '').toLowerCase() === 'bytes'
+    });
+  });
+  r.on('error', function (e) { finish(e); });
+  r.on('timeout', function () { r.abort(); finish(new Error('timeout')); });
+  r.end();
+}
+
+function cacheHasChunk(sess, c) {
+  if (sess.readCache && sess.readCache[c]) return true;
+  var slot = sess.chunkToSlot[c];
+  return slot !== undefined && sess.slotChunk[slot] === c && sess.slotLen[slot] > 0;
+}
+
+function pruneReadCache(sess) {
+  if (!sess.readCache || sess.readCacheCount <= READ_RAM_MAX) return;
+  var keys = Object.keys(sess.readCache);
+  var rc = sess.readChunk;
+  // Drop chunks behind playback first, then chunks farthest ahead.
+  keys.sort(function (a, b) {
+    var ca = +a;
+    var cb = +b;
+    var aBack = ca < rc - 2 ? 1 : 0;
+    var bBack = cb < rc - 2 ? 1 : 0;
+    if (aBack !== bBack) return bBack - aBack;
+    return Math.abs(cb - rc) - Math.abs(ca - rc);
+  });
+  var i = 0;
+  while (sess.readCacheCount > READ_RAM_MAX && i < keys.length) {
+    var k = keys[i++];
+    if (sess.readCache[k]) {
+      delete sess.readCache[k];
+      sess.readCacheCount--;
+    }
+  }
+}
+
+function putReadCache(sess, c, buf) {
+  if (!sess.readCache) return;
+  if (c < sess.readChunk - 2 || c > sess.readChunk + READ_RAM_MAX) return;
+  if (!sess.readCache[c]) sess.readCacheCount++;
+  sess.readCache[c] = buf;
+  if (sess.readCacheCount > READ_RAM_MAX) pruneReadCache(sess);
+}
+
+function nextMissingChunk(sess, fromC) {
+  var startC = fromC !== undefined ? fromC : sess.readChunk;
+  var end = Math.min(sess.lastChunk, sess.readChunk + sess.aheadSlots);
+  for (var c = startC; c <= end; c++) {
+    if (!cacheHasChunk(sess, c)) return c;
+  }
+  return -1;
+}
+
+function evictCacheSlot(sess) {
+  var minKeep = sess.readChunk - sess.backSlots;
+  var maxKeep = sess.readChunk + sess.aheadSlots;
+  var n = sess.numSlots;
+  for (var step = 0; step < n; step++) {
+    var s = (sess.evictCursor + step) % n;
+    if (sess.pendingMem && sess.pendingMem[s]) continue;
+    var oldC = sess.slotChunk[s];
+    if (oldC < 0 || oldC < minKeep || oldC > maxKeep) {
+      if (oldC >= 0 && sess.chunkToSlot[oldC] === s) delete sess.chunkToSlot[oldC];
+      sess.slotChunk[s] = -1;
+      sess.slotLen[s] = 0;
+      sess.evictCursor = (s + 1) % n;
+      return s;
+    }
+  }
+  return -1;
+}
+
+function maybeResumeUpstream(sess) {
+  if (!sess || sess.closed || sess.broken) return;
+  if (sess.upResp && sess.upPaused) {
+    if (sess.writeQ.length <= Math.floor(WRITE_Q_MAX / 2) && sess.streamChunk <= sess.readChunk + sess.aheadSlots) {
+      sess.upPaused = false;
+      try { sess.upResp.resume(); } catch (e) {}
+    }
+    return;
+  }
+  if (!sess.upReq && !sess.retryTimer) {
+    var miss = nextMissingChunk(sess);
+    if (miss >= 0) startStreamAt(sess, miss, 0);
+  }
+}
+
+function enqueueReadChunk(sess, c, cb, urgent) {
+  if (sess.closed || sess.broken) { if (cb) cb(new Error('closed'), null); return; }
+  if (sess.readCache[c]) { if (cb) cb(null, sess.readCache[c]); return; }
+  var slot = sess.chunkToSlot[c];
+  if (slot === undefined || sess.slotChunk[slot] !== c || sess.slotLen[slot] <= 0) {
+    if (cb) cb(new Error('missing'), null);
+    return;
+  }
+  var mem = (sess.pendingMem && sess.pendingMem[slot]) || (sess.memSlots && sess.memSlots[slot]);
+  if (mem) {
+    putReadCache(sess, c, mem);
+    if (cb) cb(null, mem);
+    return;
+  }
+  if (sess.readInFlight[c]) {
+    if (cb) sess.readInFlight[c].cbs.push(cb);
+    return;
+  }
+  var job = { c: c, slot: slot, len: sess.slotLen[slot], cbs: cb ? [cb] : [] };
+  sess.readInFlight[c] = job;
+  if (urgent) sess.readQ.unshift(job);
+  else sess.readQ.push(job);
+  pumpDisk(sess);
+}
+
+function fillReadAhead(sess) {
+  if (sess.closed || sess.broken || sess.fd === null || sess.diskBusy || sess.readQ.length > 0) return false;
+  var limit = Math.min(sess.lastChunk, sess.readChunk + READ_AHEAD_TARGET);
+  for (var c = sess.readChunk; c <= limit; c++) {
+    if (sess.readCache[c] || sess.readInFlight[c]) continue;
+    var slot = sess.chunkToSlot[c];
+    if (slot === undefined || sess.slotChunk[slot] !== c || sess.slotLen[slot] <= 0) break;
+    if (sess.pendingMem && sess.pendingMem[slot]) {
+      putReadCache(sess, c, sess.pendingMem[slot]);
+      continue;
+    }
+    enqueueReadChunk(sess, c, null, false);
+    return true;
+  }
+  return false;
+}
+
+// Strict 1-op-at-a-time USB flash I/O scheduler:
+// Priority 1: Direct AVPlay read -> Priority 2: Pre-load 8 MB Read-Head RAM cushion -> Priority 3: USB write.
+// Prevents half-duplex USB flash drives from ever locking out AVPlay reads behind queued NAND writes!
+function pumpDisk(sess) {
+  if (!sess || sess.diskBusy || sess.fd === null) return;
+  if (sess.closed) { finalizeCacheClose(sess); return; }
+  if (sess.broken) return;
+
+  // Priority 1: Serve active AVPlay read requests immediately!
+  if (sess.readQ.length > 0) {
+    var rJob = sess.readQ.shift();
+    sess.diskBusy = true;
+    var rBuf = allocBuf(rJob.len);
+    require('fs').read(sess.fd, rBuf, 0, rJob.len, rJob.slot * CACHE_CHUNK, function (rErr, bytesRead) {
+      sess.diskBusy = false;
+      delete sess.readInFlight[rJob.c];
+      if (sess.closed) {
+        rJob.cbs.forEach(function (fn) { try { fn(new Error('closed'), null); } catch (e) {} });
+        finalizeCacheClose(sess);
+        return;
+      }
+      if (!rErr && bytesRead > 0) {
+        var exact = bytesRead === rJob.len ? rBuf : rBuf.slice(0, bytesRead);
+        putReadCache(sess, rJob.c, exact);
+        sess.usbHits++;
+        rJob.cbs.forEach(function (fn) { try { fn(null, exact); } catch (e) {} });
+      } else {
+        rJob.cbs.forEach(function (fn) { try { fn(rErr || new Error('eof'), null); } catch (e) {} });
+      }
+      pumpDisk(sess);
+    });
+    return;
+  }
+
+  // Priority 2: Keep 8 MB ahead of AVPlay's playback cursor pre-loaded in RAM!
+  if (fillReadAhead(sess)) return;
+
+  // Priority 3: Flush ONE queued 256 KB write to USB when no reads are needed and cooldown passed.
+  if (sess.writeQ.length > 0) {
+    var waitMs = sess.writeHoldUntil - Date.now();
+    if (waitMs > 0) {
+      if (!sess.writeHoldTimer) {
+        sess.writeHoldTimer = setTimeout(function () {
+          sess.writeHoldTimer = null;
+          pumpDisk(sess);
+        }, waitMs);
+      }
+      return;
+    }
+    var wJob = sess.writeQ.shift();
+    sess.diskBusy = true;
+    require('fs').write(sess.fd, wJob.buf, 0, wJob.len, wJob.slot * CACHE_CHUNK, function (wErr) {
+      sess.diskBusy = false;
+      if (sess.pendingMem && sess.pendingMem[wJob.slot] === wJob.buf) delete sess.pendingMem[wJob.slot];
+      if (sess.closed) { finalizeCacheClose(sess); return; }
+      if (wErr) {
+        if (sess.chunkToSlot[wJob.c] === wJob.slot) delete sess.chunkToSlot[wJob.c];
+        if (sess.slotChunk[wJob.slot] === wJob.c) {
+          sess.slotChunk[wJob.slot] = -1;
+          sess.slotLen[wJob.slot] = 0;
+        }
+        if (sess.allocCursor >= 64) {
+          sess.numSlots = Math.min(sess.numSlots, Math.max(64, sess.allocCursor - 1));
+          sess.backSlots = Math.max(8, Math.floor(sess.numSlots * 0.25));
+          sess.aheadSlots = Math.max(16, sess.numSlots - sess.backSlots - 2);
+          sess.evictCursor = sess.evictCursor % sess.numSlots;
+        } else {
+          sess.broken = true;
+        }
+        notifyCacheWaiters(sess);
+      }
+      if (Date.now() - sess.lastReadAt < 1000) {
+        var nextPace = Date.now() + 12;
+        if (nextPace > sess.writeHoldUntil) sess.writeHoldUntil = nextPace;
+      }
+      maybeResumeUpstream(sess);
+      pumpDisk(sess);
+    });
+  }
+}
+
+function storeChunkAsync(sess, c, buf, len) {
+  if (sess.closed || sess.broken || (sess.fd === null && !sess.memSlots)) return false;
+  var exactBuf = len === buf.length ? buf : buf.slice(0, len);
+  // If this chunk is near AVPlay's playback head, keep it immediately in the Read-Head RAM cushion!
+  putReadCache(sess, c, exactBuf);
+  if (sess.chunkToSlot[c] !== undefined) {
+    notifyCacheWaiters(sess);
+    return true;
+  }
+  if (c < sess.readChunk - sess.backSlots || c > sess.readChunk + sess.aheadSlots) {
+    notifyCacheWaiters(sess);
+    return true;
+  }
+  // Sequential slot allocation starting at file offset 0 (never sparse on exFAT/FAT32!).
+  var slot = sess.chunkToSlot[c];
+  var isFresh = false;
+  if (slot === undefined) {
+    if (sess.allocCursor < sess.numSlots) {
+      slot = sess.allocCursor;
+      isFresh = true;
+    } else {
+      slot = evictCacheSlot(sess);
+      if (slot < 0) {
+        notifyCacheWaiters(sess);
+        return false;
+      }
+    }
+  }
+  if (sess.memSlots) {
+    sess.memSlots[slot] = exactBuf;
+    if (isFresh) sess.allocCursor++;
+    sess.slotChunk[slot] = c;
+    sess.slotLen[slot] = len;
+    sess.chunkToSlot[c] = slot;
+    notifyCacheWaiters(sess);
+    return true;
+  }
+  // Queue onto the serialized USB write queue; pendingMem serves reads at 0.01ms until flushed!
+  sess.pendingMem[slot] = exactBuf;
+  if (isFresh) sess.allocCursor++;
+  sess.slotChunk[slot] = c;
+  sess.slotLen[slot] = len;
+  sess.chunkToSlot[c] = slot;
+  sess.writeQ.push({ c: c, slot: slot, buf: exactBuf, len: len });
+  notifyCacheWaiters(sess);
+  pumpDisk(sess);
+  return true;
+}
+
+function startStreamAt(sess, startChunk, hops) {
+  stopUpstream(sess);
+  if (sess.closed || sess.broken || (sess.fd === null && !sess.memSlots)) return;
+  if (startChunk < 0 || startChunk > sess.lastChunk) return;
+  sess.upResets++;
+  var startByte = startChunk * CACHE_CHUNK;
+  var target = require('url').parse(sess.finalUrl);
+  var mod = target.protocol === 'http:' ? require('http') : require('https');
+  sess.streamChunk = startChunk;
+  sess.streamBuf = allocBuf(CACHE_CHUNK);
+  sess.streamFilled = 0;
+  sess.upPaused = false;
+  sess.speedAt = Date.now();
+  sess.bytesWindow = 0;
+
+  var req = mod.request({
+    method: 'GET',
+    hostname: target.hostname,
+    port: target.port || (target.protocol === 'http:' ? 80 : 443),
+    path: target.path,
+    headers: { 'User-Agent': BROWSER_UA, Range: 'bytes=' + startByte + '-', Accept: '*/*' }
+  }, function (resp) {
+    if (sess.upReq !== req || sess.closed || sess.broken) { resp.resume(); return; }
+    var loc = resp.headers.location;
+    if (resp.statusCode >= 300 && resp.statusCode < 400 && loc && (hops || 0) < 5) {
+      resp.resume();
+      sess.finalUrl = require('url').resolve(target.protocol + '//' + target.host + target.path, loc);
+      return startStreamAt(sess, startChunk, (hops || 0) + 1);
+    }
+    if (resp.statusCode !== 206 && !(resp.statusCode === 200 && startByte === 0)) {
+      resp.resume();
+      sess.upReq = null;
+      sess.upResp = null;
+      sess.speedBps = 0;
+      if (resp.statusCode === 200 && startByte > 0) sess.broken = true;
+      notifyCacheWaiters(sess);
+      if (!sess.closed && !sess.broken && !sess.retryTimer) {
+        sess.retryTimer = setTimeout(function () { sess.retryTimer = null; maybeResumeUpstream(sess); }, 1000);
+      }
+      return;
+    }
+    sess.upResp = resp;
+    resp.on('data', function (pkt) {
+      if (sess.upReq !== req || sess.closed || sess.broken) { try { req.abort(); } catch (e) {} return; }
+      sess.bytesWindow += pkt.length;
+      var now = Date.now();
+      if (now - sess.speedAt >= 500) {
+        sess.speedBps = Math.round((sess.bytesWindow * 1000) / (now - sess.speedAt));
+        sess.speedAt = now;
+        sess.bytesWindow = 0;
+      }
+      var off = 0;
+      while (off < pkt.length && sess.streamChunk <= sess.lastChunk) {
+        var targetLen = sess.streamChunk === sess.lastChunk ? (sess.totalBytes - sess.streamChunk * CACHE_CHUNK) : CACHE_CHUNK;
+        var take = Math.min(pkt.length - off, targetLen - sess.streamFilled);
+        if (take <= 0) break;
+        pkt.copy(sess.streamBuf, sess.streamFilled, off, off + take);
+        sess.streamFilled += take;
+        off += take;
+        if (sess.streamFilled === targetLen) {
+          var fullBuf = sess.streamBuf;
+          var doneC = sess.streamChunk;
+          sess.streamChunk++;
+          sess.streamBuf = sess.streamChunk <= sess.lastChunk ? allocBuf(CACHE_CHUNK) : null;
+          sess.streamFilled = 0;
+          storeChunkAsync(sess, doneC, fullBuf, targetLen);
+        }
+      }
+      // Wake AVPlay immediately on EVERY packet (zero wait for chunk completion!).
+      notifyCacheWaiters(sess);
+      if (sess.streamChunk > sess.lastChunk) {
+        sess.upReq = null;
+        sess.upResp = null;
+        sess.speedBps = 0;
+        try { req.abort(); } catch (e) {}
+        return;
+      }
+      if (cacheHasChunk(sess, sess.streamChunk)) {
+        // Reached an already-cached section (e.g. after a backward seek): jump to next gap or pause.
+        var nextGap = nextMissingChunk(sess, sess.streamChunk);
+        if (nextGap < 0) {
+          sess.upPaused = true;
+          sess.speedBps = 0;
+          try { resp.pause(); } catch (e) {}
+          return;
+        }
+        if (nextGap > sess.streamChunk + 6) {
+          return startStreamAt(sess, nextGap, 0);
+        }
+      }
+      if (sess.streamChunk > sess.readChunk + sess.aheadSlots || sess.writeQ.length >= WRITE_Q_MAX) {
+        sess.upPaused = true;
+        if (sess.streamChunk > sess.readChunk + sess.aheadSlots) sess.speedBps = 0;
+        try { resp.pause(); } catch (e) {}
+      }
+    });
+    resp.on('end', function () {
+      if (sess.upReq !== req) return;
+      if (sess.streamChunk === sess.lastChunk && sess.streamBuf && sess.streamFilled > 0) {
+        var lastTarget = sess.totalBytes - sess.lastChunk * CACHE_CHUNK;
+        if (sess.streamFilled === lastTarget) {
+          storeChunkAsync(sess, sess.lastChunk, sess.streamBuf, lastTarget);
+          sess.streamChunk++;
+          sess.streamBuf = null;
+          sess.streamFilled = 0;
+        }
+      }
+      sess.upReq = null;
+      sess.upResp = null;
+      sess.upPaused = false;
+      sess.speedBps = 0;
+      notifyCacheWaiters(sess);
+      if (!sess.closed && !sess.broken && nextMissingChunk(sess) >= 0 && !sess.retryTimer) {
+        sess.retryTimer = setTimeout(function () { sess.retryTimer = null; maybeResumeUpstream(sess); }, 800);
+      }
+    });
+    resp.on('error', function () {
+      if (sess.upReq !== req) return;
+      sess.upReq = null;
+      sess.upResp = null;
+      sess.upPaused = false;
+      sess.speedBps = 0;
+      notifyCacheWaiters(sess);
+      if (!sess.closed && !sess.broken && !sess.retryTimer) {
+        sess.retryTimer = setTimeout(function () { sess.retryTimer = null; maybeResumeUpstream(sess); }, 800);
+      }
+    });
+  });
+  req.on('error', function () {
+    if (sess.upReq !== req) return;
+    sess.upReq = null;
+    sess.upResp = null;
+    sess.upPaused = false;
+    sess.speedBps = 0;
+    notifyCacheWaiters(sess);
+    if (!sess.closed && !sess.broken && !sess.retryTimer) {
+      sess.retryTimer = setTimeout(function () { sess.retryTimer = null; maybeResumeUpstream(sess); }, 800);
+    }
+  });
+  if (typeof req.setTimeout === 'function') req.setTimeout(30000, function () { if (!sess.upPaused) try { req.abort(); } catch (e) {} });
+  sess.upReq = req;
+  req.end();
+}
+
+function ensureStreamFor(sess, targetChunk) {
+  if (!sess || sess.closed || sess.broken) return;
+  if (sess.upReq) {
+    // Keep the persistent stream alive if it's already at or just behind targetChunk, or ahead within window!
+    if (sess.streamChunk >= targetChunk - 8 && sess.streamChunk <= targetChunk) {
+      if (sess.upPaused && sess.upResp) {
+        sess.upPaused = false;
+        try { sess.upResp.resume(); } catch (e) {}
+      }
+      return;
+    }
+    if (cacheHasChunk(sess, targetChunk) && sess.streamChunk >= sess.readChunk && sess.streamChunk <= sess.readChunk + sess.aheadSlots + 1) {
+      maybeResumeUpstream(sess);
+      return;
+    }
+  }
+  var miss = nextMissingChunk(sess, targetChunk);
+  if (miss >= 0) startStreamAt(sess, miss, 0);
+}
+
+function pipeDirectRange(finalUrl, rangeHeader, contentType, res, hops) {
+  var target = require('url').parse(finalUrl);
+  var mod = target.protocol === 'http:' ? require('http') : require('https');
+  var h = { 'User-Agent': BROWSER_UA, Accept: '*/*' };
+  if (rangeHeader) h.Range = rangeHeader;
+  var r = mod.request({ method: 'GET', hostname: target.hostname, port: target.port || (target.protocol === 'http:' ? 80 : 443), path: target.path, headers: h }, function (resp) {
+    var loc = resp.headers.location;
+    if (resp.statusCode >= 300 && resp.statusCode < 400 && loc && (hops || 0) < 5) {
+      resp.resume();
+      var next = require('url').resolve(target.protocol + '//' + target.host + target.path, loc);
+      return pipeDirectRange(next, rangeHeader, contentType, res, (hops || 0) + 1);
+    }
+    var outH = {
+      'Content-Type': resp.headers['content-type'] || contentType || 'video/x-matroska',
+      'Accept-Ranges': 'bytes',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store'
+    };
+    if (resp.headers['content-length']) outH['Content-Length'] = resp.headers['content-length'];
+    if (resp.headers['content-range']) outH['Content-Range'] = resp.headers['content-range'];
+    res.writeHead(resp.statusCode || 200, outH);
+    resp.pipe(res);
+  });
+  r.on('error', function () { try { send(res, 502, { error: 'upstream' }); } catch (e) {} });
+  if (typeof r.setTimeout === 'function') r.setTimeout(25000, function () { try { r.abort(); } catch (e) {} });
+  r.end();
+}
+
+function pipeRemainderDirect(finalUrl, pos, end, res, req, hops) {
+  var target = require('url').parse(finalUrl);
+  var mod = target.protocol === 'http:' ? require('http') : require('https');
+  var closed = false;
+  var r = mod.request({
+    method: 'GET',
+    hostname: target.hostname,
+    port: target.port || (target.protocol === 'http:' ? 80 : 443),
+    path: target.path,
+    headers: { 'User-Agent': BROWSER_UA, Range: 'bytes=' + pos + '-' + end, Accept: '*/*' }
+  }, function (resp) {
+    if (closed) { resp.resume(); return; }
+    var loc = resp.headers.location;
+    if (resp.statusCode >= 300 && resp.statusCode < 400 && loc && (hops || 0) < 5) {
+      resp.resume();
+      var next = require('url').resolve(target.protocol + '//' + target.host + target.path, loc);
+      return pipeRemainderDirect(next, pos, end, res, req, (hops || 0) + 1);
+    }
+    if (resp.statusCode !== 206 && !(resp.statusCode === 200 && pos === 0)) {
+      resp.resume();
+      try { res.end(); } catch (e) {}
+      return;
+    }
+    resp.pipe(res);
+  });
+  req.on('close', function () { closed = true; try { r.abort(); } catch (e) {} });
+  res.on('error', function () { closed = true; try { r.abort(); } catch (e) {} });
+  r.on('error', function () { if (!closed) try { res.end(); } catch (e) {} });
+  if (typeof r.setTimeout === 'function') r.setTimeout(25000, function () { try { r.abort(); } catch (e) {} });
+  r.end();
+}
+
+function serveFromCache(req, res, sess) {
+  sess.lastTouch = Date.now();
+  sess.httpReqs++;
+  // Never let Node's 2-minute idle socket timeout kill AVPlay while paused buffering on USB!
+  if (typeof req.setTimeout === 'function') { try { req.setTimeout(0); } catch (e) {} }
+  if (typeof res.setTimeout === 'function') { try { res.setTimeout(0); } catch (e) {} }
+  if (req.socket) {
+    if (typeof req.socket.setNoDelay === 'function') { try { req.socket.setNoDelay(true); } catch (e) {} }
+    if (typeof req.socket.setTimeout === 'function') { try { req.socket.setTimeout(0); } catch (e) {} }
+    if (typeof req.socket.setKeepAlive === 'function') { try { req.socket.setKeepAlive(true, 15000); } catch (e) {} }
+  }
+  if (sess.broken || (sess.fd === null && !sess.memSlots)) return pipeDirectRange(sess.finalUrl, req.headers.range, sess.contentType, res, 0);
+  var total = sess.totalBytes;
+  var hasRange = !!req.headers.range;
+  var hasExplicitEnd = false;
+  var start = 0;
+  var end = total - 1;
+  if (hasRange) {
+    var m = /bytes=(\d*)-(\d*)/.exec(String(req.headers.range));
+    if (m) {
+      if (m[1] === '' && m[2] !== '') {
+        start = Math.max(0, total - parseInt(m[2], 10));
+        hasExplicitEnd = true;
+      } else {
+        if (m[1] !== '') start = parseInt(m[1], 10);
+        if (m[2] !== '') {
+          end = Math.min(total - 1, parseInt(m[2], 10));
+          hasExplicitEnd = true;
+        }
+      }
+    }
+  }
+  if (!(start >= 0 && start <= end && end < total)) {
+    res.writeHead(416, { 'Content-Range': 'bytes */' + total });
+    return res.end();
+  }
+  if (req.method === 'HEAD') {
+    res.writeHead(200, {
+      'Content-Type': sess.contentType,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': String(total),
+      'Access-Control-Allow-Origin': '*'
+    });
+    return res.end();
+  }
+  // Metadata probes near EOF (MKV Cues / MP4 moov — even open-ended!) or ANY small bounded probe
+  // > 4 MB away from current playback: pass straight through without disturbing readChunk or
+  // resetting the continuous upstream stream!
+  var reqChunk = Math.floor(start / CACHE_CHUNK);
+  var reqLen = end - start + 1;
+  var nearEof = total > 32 * 1024 * 1024 && (total - start) <= 8 * 1024 * 1024;
+  var smallFarProbe = hasRange && hasExplicitEnd && reqLen <= 2 * 1024 * 1024 && sess.readByte > 0 && Math.abs(start - sess.readByte) > 4 * 1024 * 1024;
+  if (nearEof || smallFarProbe) {
+    return pipeDirectRange(sess.finalUrl, 'bytes=' + start + '-' + end, sess.contentType, res, 0);
+  }
+
+  var myGen = ++sess.streamGen;
+  sess.readByte = start;
+  sess.readChunk = reqChunk;
+  // Hold USB writes briefly so AVPlay's seek/resume burst gets 100% exclusive USB read bandwidth!
+  sess.writeHoldUntil = Date.now() + WRITE_HOLD_MS;
+  pruneReadCache(sess);
+  ensureStreamFor(sess, reqChunk);
+  pumpDisk(sess);
+
+  var headers = {
+    'Content-Type': sess.contentType,
+    'Accept-Ranges': 'bytes',
+    'Content-Length': String(reqLen),
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'no-store'
+  };
+  if (hasRange) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + total;
+  res.writeHead(hasRange ? 206 : 200, headers);
+
+  var pos = start;
+  var done = false;
+  var readingDisk = false;
+  var SLICE = 262144;
+  req.on('aborted', function () { done = true; });
+  res.on('close', function () { done = true; });
+  res.on('error', function () { done = true; });
+
+  function pump() {
+    if (readingDisk) return;
+    while (!done && pos <= end) {
+      if (sess.closed || sess.broken || (sess.fd === null && !sess.memSlots)) { done = true; try { res.end(); } catch (e) {} return; }
+      sess.lastReadAt = Date.now();
+      var c = Math.floor(pos / CACHE_CHUNK);
+      var off = pos - c * CACHE_CHUNK;
+      if (myGen === sess.streamGen) {
+        sess.readByte = pos;
+        if (c !== sess.readChunk) {
+          sess.readChunk = c;
+          pruneReadCache(sess);
+          pumpDisk(sess);
+          maybeResumeUpstream(sess);
+        }
+      }
+      // 1) Serve from Read-Head RAM cushion (0.01 ms, ZERO USB latency!)
+      var hot = sess.readCache && sess.readCache[c];
+      if (hot && off < hot.length) {
+        var hWant = Math.min(SLICE, end - pos + 1, hot.length - off);
+        var hOut = off === 0 && hWant === hot.length ? hot : hot.slice(off, off + hWant);
+        pos += hWant;
+        sess.ramHits++;
+        if (!res.write(hOut)) {
+          res.once('drain', function () { if (!done) pump(); });
+          return;
+        }
+        continue;
+      }
+      // 2) Serve from USB / pendingMem / RAM-fallback via serialized read-priority queue!
+      var slot = sess.chunkToSlot[c];
+      if (slot !== undefined && sess.slotChunk[slot] === c && sess.slotLen[slot] > 0) {
+        var avail = sess.slotLen[slot] - off;
+        var want = Math.min(SLICE, end - pos + 1, avail);
+        if (want <= 0) { done = true; try { res.end(); } catch (e) {} return; }
+        var mem = (sess.pendingMem && sess.pendingMem[slot]) || (sess.memSlots && sess.memSlots[slot]);
+        if (mem) {
+          var mOut = off === 0 && want === mem.length ? mem : mem.slice(off, off + want);
+          pos += want;
+          sess.ramHits++;
+          if (!res.write(mOut)) {
+            res.once('drain', function () { if (!done) pump(); });
+            return;
+          }
+          continue;
+        }
+        readingDisk = true;
+        enqueueReadChunk(sess, c, function (rErr, chunkBuf) {
+          readingDisk = false;
+          if (done || sess.closed) return;
+          if (rErr || !chunkBuf || off >= chunkBuf.length) {
+            done = true;
+            try { res.end(); } catch (e2) {}
+            return;
+          }
+          var got = Math.min(SLICE, end - pos + 1, chunkBuf.length - off);
+          var out = off === 0 && got === chunkBuf.length ? chunkBuf : chunkBuf.slice(off, off + got);
+          pos += got;
+          if (!res.write(out)) res.once('drain', function () { if (!done) pump(); });
+          else pump();
+        }, true);
+        return;
+      }
+      // 3) Live fast-path: chunk is actively streaming right now -> forward bytes on the VERY FIRST packet!
+      if (c === sess.streamChunk && sess.streamBuf && off < sess.streamFilled) {
+        var liveWant = Math.min(SLICE, end - pos + 1, sess.streamFilled - off);
+        if (liveWant > 0) {
+          var liveOut = allocBuf(liveWant);
+          sess.streamBuf.copy(liveOut, 0, off, off + liveWant);
+          pos += liveWant;
+          sess.ramHits++;
+          if (!res.write(liveOut)) {
+            res.once('drain', function () { if (!done) pump(); });
+            return;
+          }
+          continue;
+        }
+      }
+      // 4) Wait for the single continuous upstream stream to deliver the next TCP packet.
+      // If a newer seek/playback socket took over the ring buffer (myGen !== sess.streamGen) and
+      // this secondary socket needs uncached bytes, stream its remainder directly instead of hanging
+      // or killing the socket!
+      if (myGen !== sess.streamGen) {
+        done = true;
+        pipeRemainderDirect(sess.finalUrl, pos, end, res, req, 0);
+        return;
+      }
+      ensureStreamFor(sess, c);
+      sess.waiters.push(function () { if (!done) pump(); });
+      return;
+    }
+    if (!done) {
+      done = true;
+      try { res.end(); } catch (e) {}
+    }
+  }
+  pump();
+}
+
+function cacheStatusObj(sess) {
+  if (!sess || sess.closed) return { active: false };
+  var ahead = 0;
+  var back = 0;
+  var startC = sess.readChunk;
+  var curOff = Math.max(0, sess.readByte - startC * CACHE_CHUNK);
+  var end = Math.min(sess.lastChunk, startC + sess.aheadSlots);
+  for (var c = startC; c <= end; c++) {
+    var hot = sess.readCache && sess.readCache[c];
+    var sA = sess.chunkToSlot[c];
+    if (hot) {
+      ahead += c === startC ? Math.max(0, hot.length - curOff) : hot.length;
+    } else if (sA !== undefined && sess.slotChunk[sA] === c && sess.slotLen[sA] > 0) {
+      ahead += c === startC ? Math.max(0, sess.slotLen[sA] - curOff) : sess.slotLen[sA];
+    } else if (c === sess.streamChunk && sess.streamFilled > 0) {
+      ahead += c === startC ? Math.max(0, sess.streamFilled - curOff) : sess.streamFilled;
+      break;
+    } else {
+      break;
+    }
+  }
+  var startBack = Math.max(0, startC - sess.backSlots);
+  for (var b = startC - 1; b >= startBack; b--) {
+    var hotB = sess.readCache && sess.readCache[b];
+    var sB = sess.chunkToSlot[b];
+    if (hotB) back += hotB.length;
+    else if (sB !== undefined && sess.slotChunk[sB] === b && sess.slotLen[sB] > 0) back += sess.slotLen[sB];
+    else break;
+  }
+  return {
+    active: !sess.broken,
+    storage: sess.storage || 'internal',
+    workers: sess.upReq && !sess.upPaused ? 1 : 0,
+    totalBytes: sess.totalBytes,
+    readByte: sess.readByte,
+    cachedAheadBytes: ahead,
+    cachedBackBytes: back,
+    speedBps: sess.speedBps,
+    maxBytes: sess.numSlots * CACHE_CHUNK,
+    httpReqs: sess.httpReqs,
+    upResets: sess.upResets,
+    ramHits: sess.ramHits,
+    usbHits: sess.usbHits
+  };
+}
+
+// Auto-cleanup if the player closed or crashed without calling /api/cache-stop (no heartbeat for 60s).
+setInterval(function () {
+  if (cacheSess && Date.now() - cacheSess.lastTouch > 60000) destroyCacheSess(cacheSess);
+}, 15000);
+function pluginFetch(target, o, hops, done) {
+  var mod = target.protocol === 'http:' ? require('http') : require('https');
+  var headers = { 'User-Agent': BROWSER_UA, Accept: '*/*', 'Accept-Encoding': 'gzip, deflate' };
+  var src = o.headers && typeof o.headers === 'object' ? o.headers : {};
+  Object.keys(src).forEach(function (k) {
+    if (!SKIP_HEADERS[k.toLowerCase()]) headers[k] = String(src[k]);
+  });
+  var method = String(o.method || 'GET').toUpperCase();
+  var body = typeof o.body === 'string' ? o.body : null;
+  if (body !== null) headers['Content-Length'] = Buffer.byteLength(body);
+  var finished = false;
+  var finish = function (err, out) {
+    if (finished) return;
+    finished = true;
+    done(err, out);
+  };
+  var r = mod.request({ method: method, hostname: target.hostname, port: target.port || (target.protocol === 'http:' ? 80 : 443), path: target.path, headers: headers, timeout: Math.min(Number(o.timeoutMs) || 20000, 40000) }, function (resp) {
+    var loc = resp.headers.location;
+    if (resp.statusCode >= 300 && resp.statusCode < 400 && loc && o.redirect !== 'manual' && hops < 6) {
+      resp.resume();
+      var next = require('url').parse(require('url').resolve(target.protocol + '//' + target.host + target.path, loc));
+      // 303 (and 301/302 after a POST) continue as GET, like a browser
+      var o2 = o;
+      if (resp.statusCode === 303 || ((resp.statusCode === 301 || resp.statusCode === 302) && method === 'POST')) o2 = { headers: o.headers, method: 'GET', responseType: o.responseType, timeoutMs: o.timeoutMs };
+      return pluginFetch(next, o2, hops + 1, finish);
+    }
+    var chunks = [];
+    var size = 0;
+    resp.on('data', function (c) {
+      size += c.length;
+      if (size > 15728640) {
+        r.abort();
+        return finish(new Error('too big'));
+      }
+      chunks.push(c);
+    });
+    resp.on('end', function () {
+      var buf = Buffer.concat(chunks);
+      var enc = String(resp.headers['content-encoding'] || '').toLowerCase();
+      try {
+        if (enc === 'gzip') buf = require('zlib').gunzipSync(buf);
+        else if (enc === 'deflate') buf = require('zlib').inflateSync(buf);
+      } catch (e) {}
+      var h = {};
+      Object.keys(resp.headers).forEach(function (k) { h[k] = String(resp.headers[k]); });
+      finish(null, {
+        status: resp.statusCode,
+        ok: resp.statusCode >= 200 && resp.statusCode < 300,
+        headers: h,
+        body: o.responseType === 'base64' ? buf.toString('base64') : buf.toString('utf8'),
+        url: target.protocol + '//' + target.host + target.path
+      });
+    });
+  });
+  r.on('error', function (e) { finish(e); });
+  r.on('timeout', function () { r.abort(); finish(new Error('timeout')); });
+  if (body !== null) r.write(body);
+  r.end();
+}
+
+var page = null;
+function remotePage() {
+  if (page === null) {
+    // Served from the module on jsDelivr next to this file, or inlined by the build.
+    page = typeof REMOTE_PAGE === 'string' ? REMOTE_PAGE : '';
+  }
+  return page;
+}
+
+// Volume: the app can't change it itself, so it presses the TV's own volume keys through
+// Samsung's remote-control API (the one phone remote apps use), on this TV only. The first time,
+// the TV may ask to allow "Stremio Kai Remote".
+var tvWs = null;
+var tvQueue = [];
+function tvKey(keyName, cb) {
+  var WebSocket;
+  try {
+    WebSocket = require('ws');
+  } catch (e) {
+    return cb('no websocket module');
+  }
+  var msg = JSON.stringify({
+    method: 'ms.remote.control',
+    params: { Cmd: 'Click', DataOfCmd: keyName, Option: 'false', TypeOfRemote: 'SendRemoteKey' }
+  });
+  if (tvWs && tvWs.readyState === 1) {
+    tvWs.send(msg);
+    return cb(null);
+  }
+  tvQueue.push({ msg: msg, cb: cb });
+  if (tvWs) return;
+  var name = new Buffer('Stremio Kai Remote').toString('base64');
+  tvWs = new WebSocket('ws://127.0.0.1:8001/api/v2/channels/samsung.remote.control?name=' + name);
+  var flush = function (err) {
+    var q = tvQueue;
+    tvQueue = [];
+    q.forEach(function (item) {
+      if (!err && tvWs && tvWs.readyState === 1) tvWs.send(item.msg);
+      item.cb(err);
+    });
+  };
+  tvWs.on('message', function (data) {
+    // The TV answers ms.channel.connect once the connection is allowed.
+    if (String(data).indexOf('ms.channel.connect') >= 0) flush(null);
+    else if (String(data).indexOf('ms.channel.unauthorized') >= 0) flush('not allowed on the TV');
+  });
+  tvWs.on('error', function () {
+    tvWs = null;
+    flush('TV remote API unreachable');
+  });
+  tvWs.on('close', function () {
+    tvWs = null;
+  });
+  setTimeout(function () {
+    if (tvQueue.length) flush('waiting for the TV to allow the remote');
+  }, 15000);
+}
+
+var server = http.createServer(function (req, res) {
+  try {
+    handle(req, res);
+  } catch (e) {
+    try { send(res, 500, { error: String(e && e.message) }); } catch (e2) { /* already answered */ }
+  }
+});
+// Disable Node 4's default 2-minute idle socket timeout so long 4K pauses never kill AVPlay's stream.
+if (typeof server.setTimeout === 'function') server.setTimeout(0);
+server.timeout = 0;
+
+function handle(req, res) {
+  var url = require('url').parse(req.url, true);
+  var q = url.query;
+
+  // Kopia z lektorem: strony otwarte w innych programach telewizora nie mogą korzystać z tej usługi.
+  var from = req.headers.origin;
+  if (!isLocal(req) || (from && from !== 'null' && !/^(file:\/\/.*|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?)$/.test(from))) return send(res, 403, { error: 'local only' });
+  if (req.method === 'OPTIONS') return send(res, 204, '');
+
+  // ---- TV side (app on the same TV only) ----
+  // Fetches a skip-times API for the app (those sites refuse requests from the app's own origin).
+  // Local only, GET only, and only these hosts: it is not a general proxy.
+  if (url.pathname === '/api/fetch') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    var target = require('url').parse(String(q.url || ''));
+    var okHosts = ['api.introdb.app', 'api.aniskip.com', 'arm.haglund.dev', 'api.anime-skip.com', 'api.tiffara.com', 'api.mdblist.com', 'api.subdl.com', 'api.torbox.app', 'api.mangadex.org', 'www.animefillerlist.com'];
+    var seekrHost = /(^|\.)seekr\.tv$/.test(target.hostname || '');
+    if (target.protocol !== 'https:' || (okHosts.indexOf(target.hostname) < 0 && !seekrHost)) return send(res, 400, { error: 'host not allowed' });
+    var isPost = req.method === 'POST';
+    // POST only for the Anime-Skip GraphQL endpoint.
+    // POST only for the Anime-Skip GraphQL endpoint and TorBox's device sign-in.
+    var postOk = (target.hostname === 'api.anime-skip.com' && target.pathname === '/graphql') || (target.hostname === 'api.torbox.app' && target.pathname === '/v1/api/user/auth/device/token');
+    if (isPost && !postOk) return send(res, 400, { error: 'post not allowed' });
+    var run = function (payload) {
+      var headers = seekrHeaders(req, target.hostname, fetchHeaders(req));
+      if (isPost) {
+        headers['Content-Type'] = 'application/json';
+        headers['Content-Length'] = Buffer.byteLength(payload);
+      }
+      var upstream = require('https').request({ method: isPost ? 'POST' : 'GET', hostname: target.hostname, path: target.path, headers: headers, timeout: 8000 }, function (r) {
+        var chunks = [];
+        r.on('data', function (c) { chunks.push(c); });
+        r.on('end', function () { send(res, r.statusCode || 502, Buffer.concat(chunks).toString('utf8')); });
+      });
+      upstream.on('error', function () { send(res, 502, { error: 'upstream failed' }); });
+      upstream.on('timeout', function () { upstream.abort(); });
+      if (isPost) upstream.write(payload);
+      upstream.end();
+    };
+    if (isPost) return readBody(req, function (body) { run(typeof body === 'string' ? body : JSON.stringify(body)); });
+    return run('');
+  }
+  // ---- Manga plugins (Harbor format) ----
+  // A plugin runs in a sandboxed worker in the app; its web requests come here because the sites refuse
+  // the app's origin. Local only (the app on this TV). Any http(s) site, GET or POST, the plugin's
+  // headers (Referer, Cookie, User-Agent...), redirects followed, 15 MB at most.
+  // Subtitle timing of a video file (automatic subtitle sync): local only.
+  if (url.pathname === '/api/subtimeline') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    return subtitleTimeline(String(url.query.url || ''), function (err, out) {
+      if (err) return send(res, 200, { error: String(err.message || err) });
+      send(res, 200, out);
+    });
+  }
+  if (url.pathname === '/api/phttp' && req.method === 'POST') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    return readBody(req, function (raw) {
+      var o;
+      try { o = JSON.parse(raw || '{}'); } catch (e) { return send(res, 400, { error: 'bad json' }); }
+      var u = require('url').parse(String(o.url || ''));
+      if ((u.protocol !== 'https:' && u.protocol !== 'http:') || !u.hostname) return send(res, 400, { error: 'bad url' });
+      pluginFetch(u, o, 0, function (err, out) {
+        if (err) return send(res, 502, { error: String(err.message || err) });
+        send(res, 200, out);
+      });
+    }, 2097152);
+  }
+  // Chapter pages and covers that need the plugin's Referer: the image is fetched here and passed on.
+  if (url.pathname === '/api/pimg') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    var iu = require('url').parse(String(q.u || ''));
+    if ((iu.protocol !== 'https:' && iu.protocol !== 'http:') || !iu.hostname) return send(res, 400, { error: 'bad url' });
+    var ih = { 'User-Agent': String(q.ua || BROWSER_UA), Accept: 'image/*,*/*;q=0.8' };
+    if (q.r) ih.Referer = String(q.r);
+    var pipeImg = function (target, hops) {
+      var mod = target.protocol === 'http:' ? require('http') : require('https');
+      var r = mod.get({ hostname: target.hostname, port: target.port || (target.protocol === 'http:' ? 80 : 443), path: target.path, headers: ih, timeout: 20000 }, function (resp) {
+        if (resp.statusCode >= 300 && resp.statusCode < 400 && resp.headers.location && hops < 5) {
+          resp.resume();
+          return pipeImg(require('url').parse(require('url').resolve(target.protocol + '//' + target.host + target.path, resp.headers.location)), hops + 1);
+        }
+        res.writeHead(resp.statusCode || 502, { 'Content-Type': resp.headers['content-type'] || 'image/jpeg', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'max-age=86400' });
+        resp.pipe(res);
+      });
+      r.on('error', function () { send(res, 502, { error: 'upstream failed' }); });
+      r.on('timeout', function () { r.abort(); });
+    };
+    return pipeImg(iu, 0);
+  }
+  // SubDL subtitles come as ZIP files (often Windows-1256 Arabic): download, unzip the .srt
+  // (the one for ?ep=S01E02 when there are several) and return it as UTF-8 text.
+  if (url.pathname === '/api/subzip') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    var zt = require('url').parse(String(q.url || ''));
+    if (zt.protocol !== 'https:' || zt.hostname !== 'dl.subdl.com') return send(res, 400, { error: 'host not allowed' });
+    return fetchBinary(zt, 0, function (err, buf) {
+      if (err) return send(res, 502, { error: 'download failed' });
+      var text = subFromZip(buf, String(q.ep || ''));
+      if (text === null) return send(res, 404, { error: 'no subtitle in zip' });
+      send(res, 200, text, 'text/plain; charset=utf-8');
+    });
+  }
+  // ---- 4K Disk Ring-Buffer Proxy (local only) ----
+  if (url.pathname === '/api/cache-probe') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    return send(res, 200, probeDiskCache(String(q.usb || '1') !== '0'));
+  }
+  if (url.pathname === '/api/cache-stream' || url.pathname.indexOf('/api/cache-stream/') === 0) {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    var cSid = String(q.id || '');
+    var cUrl = String(q.url || '');
+    var cUsb = String(q.usb || '1') !== '0';
+    var cMb = Math.max(64, Math.min(65536, parseInt(q.mb, 10) || 512));
+    if (!cSid || !cUrl) return send(res, 400, { error: 'bad params' });
+    if (cacheSess && cacheSess.id === cSid) {
+      var curSess = cacheSess;
+      if (curSess.ready) return serveFromCache(req, res, curSess);
+      curSess.readyWaiters.push(function (err) {
+        if (err || curSess.closed) return pipeDirectRange(cUrl, req.headers.range, 'video/x-matroska', res, 0);
+        serveFromCache(req, res, curSess);
+      });
+      return;
+    }
+    if (cacheSess) destroyCacheSess(cacheSess);
+    var numSlots = Math.max(32, Math.floor((cMb * 1048576) / CACHE_CHUNK));
+    // 25% behind playback, 75% ahead.
+    var backSlots = Math.max(8, Math.floor(numSlots * 0.25));
+    var aheadSlots = Math.max(16, numSlots - backSlots - 2);
+    var slotChunkArr = typeof Int32Array === 'function' ? new Int32Array(numSlots) : new Array(numSlots);
+    var slotLenArr = typeof Int32Array === 'function' ? new Int32Array(numSlots) : new Array(numSlots);
+    var sObj = {
+      id: cSid, rawUrl: cUrl, finalUrl: cUrl, totalBytes: 0, lastChunk: 0, contentType: 'video/x-matroska',
+      numSlots: numSlots, backSlots: backSlots, aheadSlots: aheadSlots,
+      slotChunk: slotChunkArr, slotLen: slotLenArr, chunkToSlot: {}, allocCursor: 0, evictCursor: 0,
+      pendingMem: {}, readCache: {}, readCacheCount: 0, readQ: [], readInFlight: {}, writeQ: [],
+      diskBusy: false, writeHoldUntil: 0, writeHoldTimer: null, lastReadAt: 0,
+      httpReqs: 0, upResets: 0, ramHits: 0, usbHits: 0,
+      readByte: 0, readChunk: 0, streamGen: 0,
+      upReq: null, upResp: null, upPaused: false, streamChunk: -1, streamBuf: null, streamFilled: 0, retryTimer: null,
+      speedBps: 0, bytesWindow: 0, speedAt: Date.now(), waiters: [], ready: false, readyWaiters: [],
+      fd: null, file: '', storage: 'internal', broken: false, closed: false, lastTouch: Date.now()
+    };
+    for (var si = 0; si < numSlots; si++) { sObj.slotChunk[si] = -1; sObj.slotLen[si] = 0; }
+    cacheSess = sObj;
+    sObj.readyWaiters.push(function (err) {
+      if (err || sObj.closed) return pipeDirectRange(cUrl, req.headers.range, 'video/x-matroska', res);
+      serveFromCache(req, res, sObj);
+    });
+    probeMediaUrl(cUrl, 0, function (err, info) {
+      if (sObj.closed) return;
+      var opened = !err && info && info.acceptRanges ? openCacheFile(cUsb) : null;
+      if (err || !info || !opened) {
+        sObj.broken = true;
+        var rw0 = sObj.readyWaiters; sObj.readyWaiters = [];
+        rw0.forEach(function (fn) { fn(err || new Error('no disk cache')); });
+        destroyCacheSess(sObj);
+        return;
+      }
+      sObj.finalUrl = info.url;
+      sObj.totalBytes = info.totalBytes;
+      sObj.lastChunk = Math.floor((info.totalBytes - 1) / CACHE_CHUNK);
+      sObj.contentType = info.contentType;
+      sObj.fd = opened.fd;
+      sObj.file = opened.file;
+      sObj.storage = opened.storage;
+      if (opened.storage === 'ram') {
+        // Cap service-side RAM ring buffer at 80 MB (320 x 256 KB slots) to stay safe on TVs.
+        var ramSlots = Math.min(sObj.numSlots, 320);
+        sObj.numSlots = ramSlots;
+        sObj.backSlots = Math.max(8, Math.floor(ramSlots * 0.25));
+        sObj.aheadSlots = Math.max(16, ramSlots - sObj.backSlots - 2);
+        sObj.slotChunk = typeof Int32Array === 'function' ? new Int32Array(ramSlots) : new Array(ramSlots);
+        sObj.slotLen = typeof Int32Array === 'function' ? new Int32Array(ramSlots) : new Array(ramSlots);
+        sObj.memSlots = new Array(ramSlots);
+        for (var ri = 0; ri < ramSlots; ri++) { sObj.slotChunk[ri] = -1; sObj.slotLen[ri] = 0; sObj.memSlots[ri] = null; }
+      }
+      sObj.ready = true;
+      var rw = sObj.readyWaiters; sObj.readyWaiters = [];
+      rw.forEach(function (fn) { fn(null); });
+    });
+    return;
+  }
+  if (url.pathname === '/api/cache-status') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    if (cacheSess && (!q.id || cacheSess.id === String(q.id))) {
+      cacheSess.lastTouch = Date.now();
+      return send(res, 200, cacheStatusObj(cacheSess));
+    }
+    return send(res, 200, { active: false });
+  }
+  if (url.pathname === '/api/cache-stop') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    if (cacheSess && (!q.id || cacheSess.id === String(q.id))) destroyCacheSess(cacheSess);
+    return send(res, 200, { ok: true });
+  }
+
+  // The app asks an old copy of this service to quit, so the new one can start (updates).
+  if (url.pathname === '/api/exit') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    if (cacheSess) destroyCacheSess(cacheSess);
+    send(res, 200, { ok: true });
+    return setTimeout(function () { process.exit(0); }, 300);
+  }
+  if (url.pathname === '/api/info') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    return send(res, 200, { ip: tvIp(), port: PORT, pin: PIN, last: nextId - 1, version: SERVICE_VERSION });
+  }
+  if (url.pathname === '/api/events') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    var after = parseInt(q.since, 10) || 0;
+    if (after > nextId) after = 0; // the service restarted
+    var ready = since(after);
+    if (ready.length) return send(res, 200, { events: ready, last: nextId - 1 });
+    var done = false;
+    var finish = function () {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      send(res, 200, { events: since(after), last: nextId - 1 });
+    };
+    var timer = setTimeout(finish, HOLD_MS);
+    waiting.push(finish);
+    req.on('close', function () { done = true; clearTimeout(timer); });
+    return;
+  }
+
+  if (url.pathname === '/api/state' && req.method === 'POST') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    return readBody(req, function (body) {
+      try {
+        nowPlaying = JSON.parse(body);
+      } catch (e) {
+        nowPlaying = null;
+      }
+      nowPlayingAt = Date.now();
+      send(res, 200, { ok: true });
+    });
+  }
+
+  if (url.pathname === '/api/browse' && req.method === 'POST') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    return readBody(req, function (body) {
+      try {
+        browseData = JSON.parse(body);
+      } catch (e) {
+        /* keep the last good lists */
+      }
+      send(res, 200, { ok: true });
+    }, 500000);
+  }
+
+  // The app saves its backup here, and reads it back (this TV only).
+  if (url.pathname === '/api/backup' && req.method === 'POST') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    return readBody(req, function (body) {
+      if (!isBackup(body)) return send(res, 400, { ok: false });
+      backupBlob = body;
+      var where = saveBackupFile(body);
+      send(res, 200, { ok: true, onTv: !!where });
+    }, BACKUP_MAX);
+  }
+  if (url.pathname === '/api/backup') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    var b = backupBlob || loadBackupFile();
+    return b ? send(res, 200, b) : send(res, 404, { error: 'no backup' });
+  }
+  if (url.pathname === '/api/backup-info') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    return send(res, 200, backupInfo());
+  }
+  // The copy before the last one (in case the last save was a mistake).
+  if (url.pathname === '/api/backup-prev') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    var pv = null;
+    backupFiles().some(function (f) { try { pv = require('fs').readFileSync(f + '.prev', 'utf8'); return true; } catch (e) { return false; } });
+    return pv ? send(res, 200, pv) : send(res, 404, { error: 'none' });
+  }
+  // A backup sent from the phone, waiting for the app to take it.
+  if (url.pathname === '/api/restore-data') {
+    if (!isLocal(req)) return send(res, 403, { error: 'local only' });
+    var r = restoreBlob;
+    restoreBlob = null;
+    return r ? send(res, 200, r) : send(res, 404, { error: 'nothing' });
+  }
+
+  // ---- Phone side ----
+  if (url.pathname === '/backup' || url.pathname === '/backup.html') {
+    return send(res, 200, typeof BACKUP_PAGE === 'string' ? BACKUP_PAGE : 'Backup page missing', 'text/html; charset=utf-8');
+  }
+  // The phone downloads the last backup as a file.
+  if (url.pathname === '/api/backup-file') {
+    if (q.pin !== PIN) return send(res, 401, { ok: false });
+    var f = backupBlob || loadBackupFile();
+    if (!f) return send(res, 404, { ok: false });
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="stremio7m-backup.json"', 'Cache-Control': 'no-store' });
+    return res.end(f);
+  }
+  // The phone sends a backup file back: the app is told and asks for it.
+  if (url.pathname === '/api/restore' && req.method === 'POST') {
+    if (q.pin !== PIN) return send(res, 401, { ok: false });
+    return readBody(req, function (body) {
+      if (!isBackup(body)) return send(res, 400, { ok: false });
+      restoreBlob = body;
+      push({ type: 'restore' });
+      send(res, 200, { ok: true });
+    }, BACKUP_MAX);
+  }
+  if (url.pathname === '/' || url.pathname === '/index.html') {
+    return send(res, 200, remotePage(), 'text/html; charset=utf-8');
+  }
+  // Key setup from the phone (the QR in Settings): the keys go to the app on this TV only.
+  if (url.pathname === '/setup' || url.pathname === '/setup.html') {
+    return send(res, 200, typeof SETUP_PAGE === 'string' ? SETUP_PAGE : 'Setup page missing', 'text/html; charset=utf-8');
+  }
+  if (url.pathname === '/api/keys' && req.method === 'POST') {
+    if (q.pin !== PIN) return send(res, 401, { ok: false });
+    return readBody(req, function (body) {
+      var allowed = ['traktClientId', 'traktClientSecret', 'simklClientId', 'tmdbKey', 'mdblistKey', 'rpdbKey', 'omdbKey', 'comicvineKey', 'subdlKey', 'animeSkipClientId', 'seekrKey', 'realDebridKey', 'torboxKey', 'premiumizeKey'];
+      var keys = {};
+      var n = 0;
+      try {
+        var data = JSON.parse(body || '{}');
+        allowed.forEach(function (k) {
+          var v = typeof data[k] === 'string' ? data[k].trim() : '';
+          if (v && v.length <= 200 && /^[\w.\-:]+$/.test(v)) { keys[k] = v; n++; }
+        });
+        // Links (IPTV server, manga repository) and IPTV login: other characters allowed.
+        ['iptvHost', 'mangaRepo'].forEach(function (k) {
+          var v = typeof data[k] === 'string' ? data[k].trim() : '';
+          if (v && v.length <= 500 && /^https?:\/\/[^\s"'<>]+$/i.test(v)) { keys[k] = v; n++; }
+        });
+        ['iptvUser', 'iptvPass'].forEach(function (k) {
+          var v = typeof data[k] === 'string' ? data[k].trim() : '';
+          if (v && v.length <= 200 && !/[\s"'<>]/.test(v)) { keys[k] = v; n++; }
+        });
+      } catch (e) {
+        return send(res, 400, { ok: false });
+      }
+      if (!n) return send(res, 400, { ok: false });
+      push({ type: 'keys', keys: keys });
+      send(res, 200, { ok: true, count: n });
+    }, 8192);
+  }
+  if (url.pathname === '/api/check') {
+    return send(res, q.pin === PIN ? 200 : 401, { ok: q.pin === PIN });
+  }
+  if (url.pathname === '/api/key' && req.method === 'POST') {
+    if (q.pin !== PIN) return send(res, 401, { ok: false });
+    var code = parseInt(q.code, 10);
+    if (!(code > 0 && code < 70000)) return send(res, 400, { ok: false });
+    push({ type: 'key', code: code });
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/search' && req.method === 'POST') {
+    if (q.pin !== PIN) return send(res, 401, { ok: false });
+    return readBody(req, function (text) {
+      push({ type: 'search', text: String(text).slice(0, 200) });
+      send(res, 200, { ok: true });
+    });
+  }
+  if (url.pathname === '/api/browse') {
+    if (q.pin !== PIN) return send(res, 401, { ok: false });
+    return send(res, 200, browseData || { continueWatching: [], newEpisodes: [], library: [] });
+  }
+  if (url.pathname === '/api/open' && req.method === 'POST') {
+    if (q.pin !== PIN) return send(res, 401, { ok: false });
+    if (!q.id || (q.type !== 'movie' && q.type !== 'series')) return send(res, 400, { ok: false });
+    push({ type: 'open', kind: q.type, item: String(q.id).slice(0, 200), video: q.video ? String(q.video).slice(0, 200) : '' });
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/state') {
+    if (q.pin !== PIN) return send(res, 401, { ok: false });
+    // The player reports every few seconds; a stale report means it's no longer playing.
+    var fresh = nowPlaying && Date.now() - nowPlayingAt < 45000;
+    return send(res, 200, { playing: fresh ? nowPlaying : null, at: nowPlayingAt });
+  }
+  if (url.pathname === '/api/seek' && req.method === 'POST') {
+    if (q.pin !== PIN) return send(res, 401, { ok: false });
+    var to = parseInt(q.to, 10);
+    if (!(to >= 0)) return send(res, 400, { ok: false });
+    push({ type: 'seek', to: to });
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/volume' && req.method === 'POST') {
+    if (q.pin !== PIN) return send(res, 401, { ok: false });
+    var keyName = { up: 'KEY_VOLUP', down: 'KEY_VOLDOWN', mute: 'KEY_MUTE' }[q.dir];
+    if (!keyName) return send(res, 400, { ok: false });
+    return tvKey(keyName, function (err) {
+      send(res, err ? 502 : 200, { ok: !err, error: err || undefined });
+    });
+  }
+  if (url.pathname === '/api/text' && req.method === 'POST') {
+    if (q.pin !== PIN) return send(res, 401, { ok: false });
+    return readBody(req, function (text) {
+      push({ type: 'text', text: String(text).slice(0, 500), submit: q.submit === '1' });
+      send(res, 200, { ok: true });
+    });
+  }
+  send(res, 404, { error: 'not found' });
+}
+
+// Port busy: an older copy may still be letting go of it; try again for a minute.
+var tries = 0;
+server.on('error', function () {
+  if (++tries < 12) setTimeout(function () { server.listen(PORT, '127.0.0.1'); }, 5000);
+});
+// Kopia z lektorem: bez pobierania nowszego kodu z internetu i tylko dla tego telewizora (127.0.0.1).
+function startHere() { server.listen(PORT, '127.0.0.1'); }
+startHere();
+
