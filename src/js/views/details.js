@@ -33,6 +33,7 @@ import * as tracker from '../api/tracker.js';
 import * as watchlist from '../lib/watchlist.js';
 import * as opis from '../lektor/opis.js';
 import { gatunek } from '../lektor/gatunki.js';
+import { niegotowe } from '../lektor/zrodla.js';
 
 export function openDetails(type, id, opts) {
   router.push(DetailsView(type, id, opts || {}));
@@ -675,6 +676,8 @@ function DetailsView(type, id, opts) {
       list.appendChild(el);
       return { addon: a, el: el, count: 0, done: false };
     });
+    // niegotowe źródła wszystkich dodatków: na samym końcu listy
+    groups.forEach((g) => list.appendChild((g.czeka = h('div.stream-group'))));
     const loadingLine = spinnerLine(t('Buscando fontes nos addons...'));
     list.appendChild(loadingLine);
     let filter = 'all';
@@ -710,11 +713,11 @@ function DetailsView(type, id, opts) {
           const warn = badges.some((b) => b.warn);
           const heavy = badges.some((b) => b.t === '4K' || b.t === 'HDR');
           const qualMatch = qual === 'all' || (qual === 'fit' ? fitsConnection(s) : qualityOf(s) === qual);
-          out.push({ s: s, key: [qualMatch ? 0 : 1, preferArabic && isArabicDub(s) ? 0 : 1, isPack(s) ? 1 : 0, needs ? 1 : 0, warn ? 1 : 0, heavy ? 1 : 0, gi, si] });
+          out.push({ s: s, key: [niegotowe(s) ? 1 : 0, qualMatch ? 0 : 1, preferArabic && isArabicDub(s) ? 0 : 1, isPack(s) ? 1 : 0, needs ? 1 : 0, warn ? 1 : 0, heavy ? 1 : 0, gi, si] });
         });
       });
       out.sort((x, y) => {
-        for (let i = 0; i < 8; i++) if (x.key[i] !== y.key[i]) return x.key[i] - y.key[i];
+        for (let i = 0; i < 9; i++) if (x.key[i] !== y.key[i]) return x.key[i] - y.key[i];
         return 0;
       });
       return out.map((c) => c.s);
@@ -726,7 +729,7 @@ function DetailsView(type, id, opts) {
       const list = smartCandidates();
       const debridPending = groups.some((g) => addonRank(g.addon) === 0 && !g.done);
       const best = list[0];
-      const clean = best && !server.needsServer(best) && !streamBadges(best).some((b) => b.warn);
+      const clean = best && !niegotowe(best) && !server.needsServer(best) && !streamBadges(best).some((b) => b.warn);
       if (!best) {
         if (pendingCount <= 0 || timedOut) {
           stopSmart();
@@ -736,7 +739,24 @@ function DetailsView(type, id, opts) {
       }
       if (pendingCount > 0 && !timedOut && (debridPending || !clean)) return;
       stopSmart();
-      play(video, best, all, list.slice(1, 1 + SMART_FALLBACKS));
+      zapas = list.slice(1).filter((s) => !niegotowe(s)).slice(0, SMART_FALLBACKS);
+      zapas.czeka = () => alive && streamsVideo === video && pendingCount > 0;
+      wZapasie = zapas.slice();
+      probowane = [best];
+      play(video, best, all, zapas);
+    }
+
+    // Bez klepsydr: samo ich otwarcie zleca serwisowi pobieranie.
+    // Film już się otwiera, a odpowiadają kolejne dodatki: ich gotowe źródła też wchodzą do zapasu odtwarzacza.
+    let zapas = null;
+    let wZapasie = [];
+    let probowane = [];
+    function uzupelnijZapas() {
+      if (!zapas) return;
+      probowane = probowane.concat(wZapasie.filter((s) => zapas.indexOf(s) < 0));
+      wZapasie = smartCandidates().filter((s) => probowane.indexOf(s) < 0 && !niegotowe(s)).slice(0, SMART_FALLBACKS);
+      zapas.length = 0;
+      wZapasie.forEach((s) => zapas.push(s));
     }
 
     function status() {
@@ -794,13 +814,14 @@ function DetailsView(type, id, opts) {
     }
     function renderGroupStreams(g) {
       clear(g.el);
+      clear(g.czeka);
       const sorted = sortStreamsList(g.streams || []);
       sorted.forEach((s) => {
         const item = streamItem(s, video, serverOk, all, stopSmart);
         item.__q = qualityOf(s);
         item.__fit = fitsConnection(s);
         if (!qualityShown(item)) item.style.display = 'none';
-        g.el.appendChild(item);
+        (niegotowe(s) ? g.czeka : g.el).appendChild(item);
       });
     }
 
@@ -863,7 +884,7 @@ function DetailsView(type, id, opts) {
     }
 
     function applyFilter() {
-      groups.forEach((g) => (g.el.style.display = filter === 'all' || filter === g.addon.transportUrl ? '' : 'none'));
+      groups.forEach((g) => (g.el.style.display = g.czeka.style.display = filter === 'all' || filter === g.addon.transportUrl ? '' : 'none'));
       applyQuality(list);
       list.scrollTop = 0;
       status();
@@ -921,6 +942,7 @@ function DetailsView(type, id, opts) {
             if (!all.length) list.appendChild(h('div.loading-line', { text: t('Nenhuma fonte encontrada.') }));
           }
           status();
+          uzupelnijZapas();
           decideSmart(false);
         });
       })

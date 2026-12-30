@@ -1,4 +1,5 @@
 // Player: <video> nativo da TV (decodificação por hardware), legendas próprias, faixas via Luna.
+import { PLANSZA, minuty } from '../lektor/zrodla.js';
 import { h, clear, loadVisibleImages } from '../lib/dom.js';
 import * as nav from '../lib/nav.js';
 import { KEY } from '../lib/nav.js';
@@ -116,7 +117,7 @@ function PlayerView(opts) {
   const useAV = use51 || (settings.playerEngine !== 'html5' && avvideo.available());
   if (!isLive && serwer51.gotowy() && !use51) lektor.zapis({ serwer: 'pominięty: brak odtwarzacza Samsunga' });
   const samsung = useAV ? avvideo.create({ live: isLive }) : null;
-  const videoEl = use51 ? serwer51.create(samsung, { start: () => pendingStart / 1000, log: lektor.zapis }) : samsung || h('video', { preload: 'auto' });
+  const videoEl = use51 ? serwer51.create(samsung, { start: () => pendingStart / 1000, log: lektor.zapis, minuty: () => minuty(meta && meta.runtime) }) : samsung || h('video', { preload: 'auto' });
   const videoNode = useAV ? videoEl.node : videoEl;
   if (useAV) document.documentElement.classList.add('av-playing');
   const subsEl = h('div.subs');
@@ -1100,10 +1101,30 @@ function PlayerView(opts) {
     const v = setSubDelay(renderer.offset() + dir * SUB_STEP);
     toast(t('Atraso da legenda: {n}s', { n: (v > 0 ? '+' : '') + v.toFixed(2) }) + '  ·  ' + (v < 0 ? t('Legenda aparece antes') : v > 0 ? t('Legenda aparece depois') : t('Sem ajuste')), 1800);
   }
+  function nastepne() {
+    stream = opts.fallbacks.shift();
+    toast(t('Essa fonte não tocou. Tentando outra...'));
+    triedTranscode = false;
+    autoDone = { sub: false, audio: false };
+    start();
+  }
   videoEl.addEventListener('error', () => {
     const err = videoEl.error;
     log.warn('Erro de vídeo', err && err.code, err && err.message, mediaUrl);
     if (!alive) return;
+    if (err && err.message === PLANSZA && !(opts.fallbacks && opts.fallbacks.length)) {
+      const powiedz = () => fail('Serwis przysłał krótką planszę zamiast filmu.', false, 'Najlepiej z ⚡. To spróbuj włączyć później.');
+      // „Oglądaj” ruszyło po pierwszym dodatku: chwilę czekamy na źródła z pozostałych
+      const moje = stream;
+      const koniec = Date.now() + 8000;
+      const czekaj = () => {
+        if (!alive || stream !== moje) return;
+        if (opts.fallbacks && opts.fallbacks.length) return nastepne();
+        if (Date.now() < koniec && opts.fallbacks && opts.fallbacks.czeka && opts.fallbacks.czeka()) return void setTimeout(czekaj, 300);
+        powiedz();
+      };
+      return czekaj();
+    }
     if (videoEl.isAVPlay && !hasPlayed && !cacheSid && mediaUrl && !cacheFallbackDone && cacheLimitMB() === -1) {
       const retryUrl = makePlayUrl(mediaUrl, true);
       if (cacheSid) {
@@ -1136,11 +1157,7 @@ function PlayerView(opts) {
     // Smart Choice: before giving up, try its next-best source.
     if (!hasPlayed && cacheSid) stopCache();
     if (!hasPlayed && opts.fallbacks && opts.fallbacks.length) {
-      stream = opts.fallbacks.shift();
-      toast(t('Essa fonte não tocou. Tentando outra...'));
-      triedTranscode = false;
-      autoDone = { sub: false, audio: false };
-      start();
+      nastepne();
       return;
     }
     if (!triedTranscode && server.isAvailable()) {
@@ -1416,15 +1433,15 @@ function PlayerView(opts) {
     }, 300);
   }
 
-  function fail(text, offerTranscode) {
+  function fail(text, offerTranscode, rada) {
     showSpinner(false);
-    const box = h('div', null, [text, h('small', { text: t('Tente outra fonte (de preferência MP4/MKV com H.264 ou HEVC e áudio AAC/AC3).') })]);
+    const box = h('div', null, [text, h('small', { text: rada || t('Tente outra fonte (de preferência MP4/MKV com H.264 ou HEVC e áudio AAC/AC3).') })]);
     clear(msgEl);
     msgEl.appendChild(box);
-    const opts2 = [{ label: t('Escolher outra fonte'), value: 'src' }];
+    const opts2 = [{ label: t('Escolher outra fonte'), sub: rada, value: 'src' }];
     if (offerTranscode) opts2.unshift({ label: t('Converter no PC (experimental)'), sub: t('O servidor converte para HLS que a TV aceita'), value: 'hls' });
     opts2.push({ label: t('Voltar'), value: 'back' });
-    playerMenu(t('Problema na reprodução'), opts2, {
+    playerMenu(rada ? 'To źródło nie jest jeszcze gotowe' : t('Problema na reprodução'), opts2, {
       center: true,
       onPick: (v) => {
         if (v === 'hls') transcode();

@@ -5,6 +5,7 @@ import * as store from '../lib/store.js';
 import { toast } from '../ui.js';
 import { zapis as zapisz } from './stremio.js';
 import * as router from '../router.js';
+import { plansza, PLANSZA } from './zrodla.js';
 
 const GLOS = 'http://127.0.0.1:8098';
 let adres = '';
@@ -138,6 +139,18 @@ export function create(av, o) {
     pytaj(S + '/sesja/' + ses.id + '/koniec', '', 5000).catch(() => {});
     ses = null;
   }
+  // Źródło przysłało planszę zamiast filmu: odtwarzacz spróbuje następnego źródła albo to powie.
+  function toPlansza(sek) {
+    if (!plansza(sek, o.minuty ? o.minuty() : 0)) return false;
+    nr++;
+    otwieram = false;
+    zamknijSesje();
+    log({ serwer: 'plansza zamiast filmu', s: Math.round(sek) });
+    av.removeAttribute('src');
+    blad = { code: 4, message: PLANSZA };
+    emit('error');
+    return true;
+  }
   const teraz = () => (otwieram ? cel : ses ? ses.od + av.currentTime : av.currentTime);
 
   function gra(adresFilmu, sek) {
@@ -166,12 +179,14 @@ export function create(av, o) {
     Promise.resolve(film || lektor || noc ? null : pytaj(S + '/film', JSON.stringify({ url: url }), 20000).then((f) => moj === nr && (film = f)))
       .then(() => {
         if (moj !== nr) return;
+        if (film && toPlansza(film.dlugosc)) return;
         if (!potrzebny()) return wprost(cel);
         const start = Date.now();
         const wyslane = zdania;
         return pytaj(S + '/sesja', JSON.stringify({ url: url, od: cel, sciezka: sciezka, czekaj: lektor && !zdania, zdania: lektor ? zdania || undefined : [], ust: ust, noc: noc }), 45000).then((s) => {
           if (moj !== nr) return pytaj(S + '/sesja/' + s.id + '/koniec', '', 5000).catch(() => {});
           ses = s;
+          if (toPlansza(s.dlugosc)) return;
           // napisy przyszły, gdy serwer dopiero otwierał film
           if (lektor && zdania && zdania !== wyslane) wyslij();
           film = Object.assign({}, film, s);
@@ -186,6 +201,7 @@ export function create(av, o) {
   // Odtwarzacz ruszył: kończymy otwieranie i zgłaszamy je jako start filmu albo jako przewinięcie.
   function otwarty() {
     if (!otwieram) return;
+    if (pierwszy && !ses && toPlansza(av.duration)) return;
     const gdzie = skokDo;
     skokDo = null;
     otwieram = false;

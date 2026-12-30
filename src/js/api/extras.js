@@ -84,12 +84,12 @@ function pickLogo(logos) {
 }
 
 // Streaming services that carry the title in the user's region (Settings → Appearance → Region).
-export const REGIONS = ['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG', 'US', 'GB', 'BR'];
+export const REGIONS = ['PL', 'SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG', 'US', 'GB', 'BR'];
 export function region() {
   const r = String(store.settings().region || '').toUpperCase();
   if (REGIONS.indexOf(r) >= 0) return r;
   const m = /-([A-Z]{2})$/i.exec(navigator.language || '');
-  return m && REGIONS.indexOf(m[1].toUpperCase()) >= 0 ? m[1].toUpperCase() : 'SA';
+  return m && REGIONS.indexOf(m[1].toUpperCase()) >= 0 ? m[1].toUpperCase() : current() === 'pl' ? 'PL' : 'SA';
 }
 function providersOf(wp) {
   const r = wp && wp.results && wp.results[region()];
