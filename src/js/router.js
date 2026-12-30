@@ -1,7 +1,8 @@
 // Pilha de telas. Cada tela: { el, layer, onShow, onHide, onBack, destroy }.
 import * as nav from './lib/nav.js';
 import { platformBack } from './lib/luna.js';
-import { confirmDialog, closeMenus } from './ui.js';
+import { confirmDialog, closeMenus, toast } from './ui.js';
+import { zapis } from './lektor/stremio.js';
 import { loadVisibleImages, unloadImages } from './lib/dom.js';
 import { t } from './lib/i18n.js';
 
@@ -105,7 +106,15 @@ export function goTab(id) {
   if (cur && cur.tabId === id) return;
   let view = tabs[id];
   if (!view) {
-    view = registry[id]();
+    try {
+      view = registry[id]();
+    } catch (e) {
+      // Bez tego zakładka po prostu się nie otwiera i nie wiadomo dlaczego.
+      const why = String((e && e.message) || e).slice(0, 160);
+      toast('Nie udało się otworzyć: ' + id + ' (' + why + ')', 8000);
+      zapis({ blad: 'zakładka ' + id, opis: why });
+      return;
+    }
     view.tabId = id;
     view.keepAlive = true;
     tabs[id] = view;

@@ -18,6 +18,9 @@ function send(o) {
   }
 }
 
+// Wpis widoczny na stronie ustawień lektora (Zapis działania).
+export const zapis = (o) => send(o);
+
 // Napis filmowy -> tekst do czytania ('' = nie czytać).
 export function czysc(text) {
   const s = String(text || '')

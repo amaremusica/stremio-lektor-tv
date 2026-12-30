@@ -60,9 +60,17 @@ export function getTvIp() {
 export function deviceInfo() {
   const pi = window.webapis && window.webapis.productinfo;
   if (pi) {
+    // The TV may refuse this (no privilege in TizenBrew): an unknown model must not stop the settings screen.
+    const ask = (name) => {
+      try {
+        return (pi[name] && pi[name]()) || '';
+      } catch (e) {
+        return '';
+      }
+    };
     return Promise.resolve({
-      modelName: pi.getRealModel ? pi.getRealModel() : pi.getModel(),
-      firmwareVersion: pi.getFirmware(),
+      modelName: ask('getRealModel') || ask('getModel') || 'Samsung',
+      firmwareVersion: ask('getFirmware'),
       sdkVersion: '',
       platform: 'Tizen',
     });
