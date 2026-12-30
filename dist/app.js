@@ -10445,6 +10445,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     theme: "graphite",
     // see lib/theme.js
     devlogUrl: true ? "" : "",
+    clock24: true,
+    // zegar 24-godzinny
     language: "pl",
     // 'auto' (TV language: Arabic or English) | 'en' | 'ar'
     // Tracking API apps (trakt.tv/oauth/applications, simkl.com/settings/developer): build or Settings.
@@ -36974,7 +36976,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2026-12-30T14:24:21.278Z";
+  var BUILD = "2026-12-30T14:30:14.022Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {

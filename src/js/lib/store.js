@@ -136,6 +136,7 @@ const DEFAULT_SETTINGS = {
   smartChoice: true, // Watch picks the best source and plays it
   theme: 'graphite', // see lib/theme.js
   devlogUrl: typeof __KAI_DEVLOG__ !== 'undefined' ? __KAI_DEVLOG__ : '',
+  clock24: true, // zegar 24-godzinny
   language: 'pl', // 'auto' (TV language: Arabic or English) | 'en' | 'ar'
   // Tracking API apps (trakt.tv/oauth/applications, simkl.com/settings/developer): build or Settings.
   traktClientId: '', // empty = the app's own keys from the build (api/tracker.js)
