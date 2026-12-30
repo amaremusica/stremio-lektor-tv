@@ -6,6 +6,7 @@ import { KEY } from '../lib/nav.js';
 import { luna, hasLuna, closeHeavyBackgroundApps } from '../lib/luna.js';
 import { timingMenu, styleMenu, releaseInfo, delayLabel } from '../lib/subtitleTools.js';
 import * as subs from '../lib/subs.js';
+import { zPliku } from '../lektor/zpliku.js';
 import { tlumacz } from '../lektor/tlumacz.js';
 import * as substyle from '../lib/substyle.js';
 import * as store from '../lib/store.js';
@@ -399,6 +400,7 @@ function PlayerView(opts) {
   let embedded = null; // { audio: [], subs: [] } do servidor
   let addonSubs = null;
   let napisyPelne = false; // odpowiedziały już wszystkie źródła napisów
+  let plik = null; // polskie napisy z samego pliku filmu
   let tlum = null; // tłumaczenie angielskich napisów na serwerze lektora
   let syncScale = 1;
   let currentSub = { kind: 'off' };
@@ -503,6 +505,8 @@ function PlayerView(opts) {
   }
 
   function loadSubtitles() {
+    if (plik) plik.stop();
+    plik = null;
     if (tlum) tlum.stop();
     tlum = null;
     napisyPelne = false;
@@ -2183,10 +2187,51 @@ function PlayerView(opts) {
 
   if (!isLive) pilot.ustaw(zdalny);
 
+  // Zanim ruszy płatne tłumaczenie: polskie napisy mogą być w pliku filmu.
+  function szukajWPliku() {
+    const moje = (plik = { stan: 'szukam', stop: () => {} });
+    const aktualne = () => alive && plik === moje;
+    moje.stop = zPliku({
+      url: playSrc,
+      czas: () => (videoEl.currentTime || pendingStart / 1000 || 0) - (moje.sub && currentSub.id === moje.sub.id ? renderer.offset() : 0),
+      zmiana: (cues) => {
+        if (!aktualne()) return;
+        moje.cues = cues;
+        if (!moje.sub) {
+          moje.stan = 'jest';
+          moje.sub = { id: 'zpliku:' + video.id, lang: 'pol', addon: 'Plik filmu', label: 'Polskie napisy z pliku filmu', wczytaj: () => Promise.resolve(moje.cues) };
+          // w tym czasie mogły dojść polskie napisy z dodatku
+          const wolne = !polishSubs().length;
+          addonSubs = (addonSubs || []).concat(moje.sub);
+          if (!wolne) return;
+          autoDone.sub = true;
+          return selectAddonSub(moje.sub, true);
+        }
+        if (currentSub.id !== moje.sub.id || !currentCues) return;
+        currentCues = cues;
+        renderer.set(rescale(cues, syncScale));
+      },
+      brak: (przerwane) => {
+        if (!aktualne()) return;
+        moje.stan = 'brak';
+        if (!przerwane || !moje.sub) return;
+        // serwis przestał odpowiadać w połowie: wracamy do zwykłej drogi
+        addonSubs = (addonSubs || []).filter((x) => x !== moje.sub);
+        if (currentSub.id !== moje.sub.id) return;
+        currentSub = { kind: 'off' };
+        currentCues = null;
+        renderer.clear();
+      },
+    });
+  }
+
   function przetlumacz() {
     if (tlum) return tlum.stan;
     if (!napisyPelne) return 'czeka';
-    if (!serwer51.maTlumacza() || rememberedTracks().sub === 'off') return '';
+    if (rememberedTracks().sub === 'off') return '';
+    if (!plik && serwer51.gotowy() && /^https?:/i.test(playSrc || '')) szukajWPliku();
+    if (plik && plik.stan === 'szukam') return 'czeka';
+    if (!serwer51.maTlumacza()) return '';
     const en = (addonSubs || []).filter((x) => x.url && lang2(x.lang) === 'en').sort((a, b) => releaseInfo(b).score - releaseInfo(a).score)[0];
     if (!en) return '';
     const moje = (tlum = { stan: 'trwa', stop: () => {} });
@@ -2882,6 +2927,7 @@ function PlayerView(opts) {
       phone.onSeek(null);
       phone.nowPlaying(null);
       pilot.ustaw(null, zdalny);
+      if (plik) plik.stop();
       if (tlum) tlum.stop();
       clearInterval(ticker);
       clearInterval(saveTimer);

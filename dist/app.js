@@ -17129,6 +17129,52 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     };
   }
 
+  // src/js/lektor/zpliku.js
+  function zPliku(o) {
+    var koniec = false;
+    var timer2 = null;
+    var mam = 0;
+    var bledy = 0;
+    var ostatnio = 0;
+    var skoncz = function skoncz(przerwane) {
+      koniec = true;
+      o.brak(przerwane);
+    };
+    function pytaj3() {
+      zapytaj(stan2().adres + "/napisy", JSON.stringify({
+        url: o.url,
+        poz: Math.max(0, o.czas() || 0),
+        mam: mam
+      }), 2e4).then(function (s) {
+        if (koniec) return;
+        bledy = 0;
+        if (s.stan === "brak" || s.stan === "blad") return skoncz(s.stan === "blad");
+        var gotowe = s.stan === "gotowe";
+        if (s.napisy.length && (gotowe || !mam || Date.now() - ostatnio > 1e4)) {
+          mam = s.napisy.length;
+          ostatnio = Date.now();
+          o.zmiana(s.napisy.map(function (x) {
+            return {
+              start: x[0],
+              end: x[1],
+              text: sanitize(x[2])
+            };
+          }));
+        }
+        if (gotowe) koniec = true;else timer2 = setTimeout(pytaj3, mam ? 2500 : 500);
+      }, function (e) {
+        if (koniec) return;
+        if (e.status || ++bledy > 4) return skoncz(true);
+        timer2 = setTimeout(pytaj3, 2e3);
+      });
+    }
+    pytaj3();
+    return function () {
+      koniec = true;
+      clearTimeout(timer2);
+    };
+  }
+
   // src/js/lektor/tlumacz.js
   var NAPRZOD = 60;
   var goly = function goly(t2) {
@@ -20529,6 +20575,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     var embedded = null;
     var addonSubs = null;
     var napisyPelne = false;
+    var plik = null;
     var tlum = null;
     var syncScale = 1;
     var currentSub = {
@@ -20629,6 +20676,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       return tracksPromise;
     }
     function loadSubtitles() {
+      if (plik) plik.stop();
+      plik = null;
       if (tlum) tlum.stop();
       tlum = null;
       napisyPelne = false;
@@ -22389,10 +22438,66 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       }
     });
     if (!isLive) ustaw(zdalny);
+    function szukajWPliku() {
+      var moje = plik = {
+        stan: "szukam",
+        stop: function stop() {}
+      };
+      var aktualne = function aktualne() {
+        return alive && plik === moje;
+      };
+      moje.stop = zPliku({
+        url: playSrc,
+        czas: function czas() {
+          return (videoEl.currentTime || pendingStart / 1e3 || 0) - (moje.sub && currentSub.id === moje.sub.id ? renderer.offset() : 0);
+        },
+        zmiana: function zmiana(cues) {
+          if (!aktualne()) return;
+          moje.cues = cues;
+          if (!moje.sub) {
+            moje.stan = "jest";
+            moje.sub = {
+              id: "zpliku:" + video.id,
+              lang: "pol",
+              addon: "Plik filmu",
+              label: "Polskie napisy z pliku filmu",
+              wczytaj: function wczytaj() {
+                return Promise.resolve(moje.cues);
+              }
+            };
+            var wolne = !polishSubs().length;
+            addonSubs = (addonSubs || []).concat(moje.sub);
+            if (!wolne) return;
+            autoDone.sub = true;
+            return selectAddonSub(moje.sub, true);
+          }
+          if (currentSub.id !== moje.sub.id || !currentCues) return;
+          currentCues = cues;
+          renderer.set(rescale(cues, syncScale));
+        },
+        brak: function brak(przerwane) {
+          if (!aktualne()) return;
+          moje.stan = "brak";
+          if (!przerwane || !moje.sub) return;
+          addonSubs = (addonSubs || []).filter(function (x) {
+            return x !== moje.sub;
+          });
+          if (currentSub.id !== moje.sub.id) return;
+          currentSub = {
+            kind: "off"
+          };
+          currentCues = null;
+          renderer.clear();
+        }
+      });
+    }
     function przetlumacz() {
       if (tlum) return tlum.stan;
       if (!napisyPelne) return "czeka";
-      if (!maTlumacza() || rememberedTracks().sub === "off") return "";
+      if (rememberedTracks().sub === "off") return "";
+      if (!plik && gotowy() && /^https?:/i.test(playSrc || "")) szukajWPliku();
+      if (plik && plik.stan === "szukam") return "czeka";
+      if (!maTlumacza()) return "";
       var en = (addonSubs || []).filter(function (x) {
         return x.url && lang2(x.lang) === "en";
       }).sort(function (a, b) {
@@ -23204,6 +23309,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         onSeek(null);
         nowPlaying(null);
         ustaw(null, zdalny);
+        if (plik) plik.stop();
         if (tlum) tlum.stop();
         clearInterval(ticker);
         clearInterval(saveTimer);
@@ -37796,7 +37902,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2026-12-30T16:28:25.068Z";
+  var BUILD = "2026-12-30T16:39:54.991Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {
