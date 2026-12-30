@@ -53,10 +53,54 @@ export function zdania(cues, offset) {
     // ten sam tekst w dwóch napisach naraz (styl i cień w ASS)
     const last = list[list.length - 1];
     if (last && prev === t && s - last.s < 0.3) return;
+    // myślnik na początku napisu: mówi ktoś inny, więc poprzednia kwestia się skończyła
+    if (last && /^(\s|<[^>]*>|\{[^}]*\})*[-–—]/.test(c.text) && !/[.!?…]$/.test(last.t)) last.t += '.';
     prev = t;
     list.push({ s: Math.max(0, s), d: c.end - c.start, t: t });
   });
-  return L.sentences(list);
+  return razem(L.sentences(list).map((x) => Object.assign(x, { t: wymowa(x.t.replace(/^[-–—\s]+/, '')) })));
+}
+
+// Głos Google sam dobrze odmienia prawie wszystkie liczby (daty, godziny z minutami, wieki, kwoty).
+// Tu tylko przypadki, w których się myli.
+const GODZ = ' pierwsz drug trzeci czwart piąt szóst siódm ósm dziewiąt dziesiąt jedenast dwunast trzynast czternast piętnast szesnast siedemnast osiemnast dziewiętnast dwudziest'.split(' ');
+const DZIECI = ',,dwoje,troje,czworo,pięcioro,sześcioro,siedmioro,ośmioro,dziewięcioro'.split(',');
+const porz = (n, k) => {
+  const [a, b] = n > 20 ? [GODZ[20], GODZ[n - 20]] : ['', GODZ[n]];
+  const m = (r) => r + (/(g|i)$/.test(r) ? k.replace(/^y/, '') : k);
+  const kon = (r) => (r === 'drug' && /^(e|y)/.test(k) ? 'drugi' + k.replace(/^y/, '') : m(r));
+  return (a ? kon(a) + ' ' : '') + kon(b);
+};
+export function wymowa(t) {
+  return t
+    .replace(/(^|[\s„"])(o) (\d{1,2})(?=[.!?…]*$|,| rano| wieczorem| w nocy| po południu)/giu, (c, p, o, n) => (n > 0 && n < 25 ? p + o + ' ' + porz(+n, 'ej') : c))
+    .replace(/(^|\s)(od|do|po|około|koło) (\d{1,2})(?= rano| wieczorem| w nocy| po południu)/giu, (c, p, o, n) => (n > 0 && n < 25 ? p + o + ' ' + porz(+n, 'ej') : c))
+    .replace(/(^|\s)(\p{L}+ )?([2-9]) dzieci(?!\p{L})/giu, (c, p, s, n) => (/^(dla|bez|od|do|z|ze|o|przy|u|po|przed|nad|wśród) $/i.test(s || '') ? c : p + (s || '') + DZIECI[n] + ' dzieci'))
+    .replace(/(^|\s)(\d{1,2})\. piętr(o|a|ze|em)(?!\p{L})/giu, (c, p, n, k) => (n > 0 && n < 25 ? p + porz(+n, { o: 'e', a: 'ego', ze: 'ym', em: 'ym' }[k.toLowerCase()]) + ' piętr' + k : c));
+}
+
+// Krótkie kwestie nagrane osobno mają przypadkowy ton i głośność. Gdy padają jedna po drugiej, głos dostaje je razem.
+const ZNAKI = 16; // tyle znaków na sekundę czyta głos
+const PRZERWA = 0.35; // tyle przerwy między zdaniami zostawia serwer
+export function razem(ss) {
+  const out = [];
+  let g = null;
+  let koniec = 0;
+  ss.forEach((x) => {
+    const start = koniec + PRZERWA; // tu wypadłoby to zdanie, czytane w grupie
+    const blisko = g && start - x.s > -0.5 && start - x.s < 1;
+    if (blisko && (x.t.length < 25 || g.ost < 25) && g.t.length + x.t.length < 110) {
+      g.t += ' ' + x.t;
+      g.e = x.e;
+      g.ost = x.t.length;
+      koniec = start + x.t.length / ZNAKI;
+      return;
+    }
+    g = Object.assign({}, x, { ost: x.t.length });
+    koniec = x.s + x.t.length / ZNAKI;
+    out.push(g);
+  });
+  return out;
 }
 
 // Czy ścieżka dźwięku jest po polsku; opis liczy się wtedy, gdy plik nie podaje języka.
