@@ -18269,6 +18269,22 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     },
     c: "series/top"
   },
+  // premiery kinowe w Polsce z ostatnich 6 tygodni; godzin seansów TMDB nie podaje
+  {
+    k: "kino-f",
+    n: "W kinach",
+    typ: "movie",
+    s: function s() {
+      return ["discover/movie", {
+        with_release_type: "2|3",
+        "release_date.gte": dzien(42),
+        "release_date.lte": dzien(0),
+        region: "PL",
+        sort_by: "popularity.desc",
+        include_adult: "false"
+      }];
+    }
+  },
   // wydane w internecie w ostatnich 3 miesiącach: takie, które da się już obejrzeć w domu
   {
     k: "nowe-f",
@@ -18353,7 +18369,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     });
   };
   var zCinemeta = function zCinemeta(l) {
-    return cachedJSON(CINE + l.c + ".json", 6 * 36e5, {
+    return !l.c ? Promise.resolve([]) : cachedJSON(CINE + l.c + ".json", 6 * 36e5, {
       quiet: true
     }).then(function (r) {
       return (r && r.metas || []).filter(function (x) {
@@ -18390,7 +18406,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       return (T ? zTmdb(l) : zCinemeta(l)).catch(function () {
         return [];
       }).then(function (p) {
-        return p.length || !T ? p : zCinemeta(l).catch(function () {
+        return p.length || !T || !l.c ? p : zCinemeta(l).catch(function () {
           return [];
         });
       }).then(function (p) {
@@ -37620,7 +37636,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2026-12-30T15:38:24.177Z";
+  var BUILD = "2026-12-30T16:04:14.034Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {
