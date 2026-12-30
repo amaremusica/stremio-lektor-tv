@@ -1,6 +1,6 @@
 {
   "name": "stremio-lektor-tv",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "private": true,
   "description": "Nieoficjalna kopia Stremio 7M z polskim lektorem",
   "license": "GPL-3.0",

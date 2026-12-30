@@ -15723,6 +15723,47 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     };
   }
 
+  // src/js/lektor/klasyka.js
+  var KLUCZ = "lektor.klasyka";
+  var adres = "";
+  try {
+    adres = localStorage.getItem(KLUCZ) || "";
+  } catch (e) {}
+  function ustaw(a) {
+    if (a === adres) return;
+    adres = a;
+    try {
+      localStorage.setItem(KLUCZ, a);
+    } catch (e) {}
+  }
+  var dodatek = function dodatek() {
+    return adres ? {
+      transportUrl: adres + "/klasyka/manifest.json",
+      base: adres + "/klasyka",
+      query: "",
+      manifest: {
+        id: "pl.lektor.klasyka",
+        name: "Klasyka za darmo",
+        resources: ["catalog", "stream"],
+        types: ["movie"],
+        idPrefixes: ["tt"],
+        catalogs: [{
+          type: "movie",
+          id: "klasyka",
+          name: "Klasyka za darmo",
+          extra: [{
+            name: "genre",
+            options: ["Komedia", "Horror", "Kryminał", "Sci-Fi", "Przygoda", "Melodramat", "Kino nieme"]
+          }, {
+            name: "search"
+          }, {
+            name: "skip"
+          }]
+        }]
+      }
+    } : null;
+  };
+
   // src/js/api/addons.js
   var CINEMETA = "https://v3-cinemeta.strem.io/manifest.json";
   var OPENSUBTITLES = "https://opensubtitles-v3.strem.io/manifest.json";
@@ -15781,7 +15822,11 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
   function list2() {
     var ms = virtualAddon();
-    return ms ? [ms].concat(addons || []) : addons || [];
+    var wl = dodatek();
+    var reszta = (addons || []).filter(function (a) {
+      return !wl || a.manifest.id !== wl.manifest.id;
+    }).concat(wl || []);
+    return ms ? [ms].concat(reszta) : reszta;
   }
   function resourceMatch(addon, resource, type, id) {
     var m = addon.manifest;
@@ -15957,7 +16002,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
 
   // src/js/lektor/serwer51.js
   var GLOS = "http://127.0.0.1:8098";
-  var adres = "";
+  var adres2 = "";
   var dziala = false;
   var umieTlumaczyc = false;
   var noc = false;
@@ -15973,7 +16018,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   };
   var stan2 = function stan2() {
     return {
-      adres: adres,
+      adres: adres2,
       dziala: dziala
     };
   };
@@ -16004,7 +16049,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
   function sprawdz() {
     return pytaj(GLOS + "/stan", void 0, 4e3).then(function (s) {
-      adres = s.serwer || "";
+      adres2 = s.serwer || "";
       var n = !!(s.ustawienia && s.ustawienia.noc);
       if (n !== noc) {
         noc = n;
@@ -16013,10 +16058,11 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           toast(noc ? "Tryb nocny włączony" : "Tryb nocny wyłączony");
         }
       }
-      if (!adres) throw new Error("brak");
-      return pytaj(adres + "/", void 0, 4e3);
+      if (!adres2) throw new Error("brak");
+      return pytaj(adres2 + "/", void 0, 4e3);
     }).then(function (x) {
       umieTlumaczyc = !!x.tlumacz;
+      if (x.lektor51) ustaw(x.klasyka ? adres2 : "");
       return dziala = !!x.lektor51;
     }).catch(function () {
       return dziala = false;
@@ -16090,7 +16136,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     }, 2e3);
   }
   function create2(av, o) {
-    var S = adres;
+    var S = adres2;
     var log2 = o.log || function () {};
     var nasluch = {};
     var url2 = "";
@@ -18616,7 +18662,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   function stan3() {
     wyslij("/film", gracz ? gracz.stan() : null).catch(function () {});
   }
-  function ustaw(g, stary) {
+  function ustaw2(g, stary) {
     if (!g && gracz !== stary) return;
     gracz = g;
     stan3();
@@ -22437,7 +22483,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         selectAddonSub(s, true);
       }
     });
-    if (!isLive) ustaw(zdalny);
+    if (!isLive) ustaw2(zdalny);
     function szukajWPliku() {
       var moje = plik = {
         stan: "szukam",
@@ -23308,7 +23354,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         clearInterval(nowTimer);
         onSeek(null);
         nowPlaying(null);
-        ustaw(null, zdalny);
+        ustaw2(null, zdalny);
         if (plik) plik.stop();
         if (tlum) tlum.stop();
         clearInterval(ticker);
@@ -37078,6 +37124,13 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         if (!alive()) return;
         clear(rows2);
         var layout = on() ? "both" : settings().homeLayout || "collections";
+        var klas = layout === "collections" ? visible(boardCatalogs().filter(function (c) {
+          return c.addon.manifest.id === "pl.lektor.klasyka";
+        })).map(function (c) {
+          return Object.assign(buildRow(c, rows2), {
+            state: "idle"
+          });
+        }) : [];
         if (layout !== "addons") {
           var box2 = h("div.nc-box");
           rows2.appendChild(box2);
@@ -37094,7 +37147,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
                 state: "idle"
               });
             });
-            pending2 = list5.concat(pending2);
+            pending2 = klas.concat(list5, pending2.filter(function (x) {
+              return klas.indexOf(x) < 0;
+            }));
             loadNearby();
           }).catch(function () {
             return box2.appendChild(h("div.nc-hint", {
@@ -37102,7 +37157,10 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             }));
           });
         }
-        if (layout === "collections") return;
+        if (layout === "collections") {
+          pending2 = klas.concat(pending2);
+          return void loadNearby();
+        }
         var wl = watchlistEntry();
         var cats = visible((wl ? [wl] : []).concat(boardCatalogs(), boardEntries()));
         if (!cats.length) rows2.appendChild(h("div.row-empty", {
@@ -37902,7 +37960,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2026-12-30T16:39:54.991Z";
+  var BUILD = "2026-12-30T17:08:19.482Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {

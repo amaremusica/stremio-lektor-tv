@@ -7,6 +7,7 @@ import { log } from '../lib/log.js';
 import { t } from '../lib/i18n.js';
 import * as mediaserver from './mediaserver.js';
 import * as kids from '../lib/kids.js';
+import * as klasyka from '../lektor/klasyka.js';
 
 export const CINEMETA = 'https://v3-cinemeta.strem.io/manifest.json';
 export const OPENSUBTITLES = 'https://opensubtitles-v3.strem.io/manifest.json';
@@ -56,7 +57,9 @@ export function load(force) {
 
 export function list() {
   const ms = mediaserver.virtualAddon(); // Jellyfin/Emby from Settings, when connected
-  return ms ? [ms].concat(addons || []) : addons || [];
+  const wl = klasyka.dodatek(); // „Klasyka za darmo” z serwera lektora
+  const reszta = (addons || []).filter((a) => !wl || a.manifest.id !== wl.manifest.id).concat(wl || []);
+  return ms ? [ms].concat(reszta) : reszta;
 }
 
 function resourceMatch(addon, resource, type, id) {

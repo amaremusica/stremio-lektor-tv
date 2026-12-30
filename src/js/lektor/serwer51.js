@@ -6,6 +6,7 @@ import { toast } from '../ui.js';
 import { zapis as zapisz } from './stremio.js';
 import * as router from '../router.js';
 import { plansza, PLANSZA } from './zrodla.js';
+import * as klasyka from './klasyka.js';
 
 const GLOS = 'http://127.0.0.1:8098';
 let adres = '';
@@ -50,6 +51,7 @@ export function sprawdz() {
     })
     .then((x) => {
       umieTlumaczyc = !!x.tlumacz;
+      if (x.lektor51) klasyka.ustaw(x.klasyka ? adres : '');
       return (dziala = !!x.lektor51);
     })
     .catch(() => (dziala = false));

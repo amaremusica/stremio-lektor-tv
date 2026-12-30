@@ -303,6 +303,8 @@ export function HomeView() {
         // Layout (Settings → Home screen): the imported collections (Kaptain), the add-on rows, or both.
         // Kids mode also shows the add-on rows (filtered), since the collections need a TMDB key.
         const layout = kids.on() ? 'both' : store.settings().homeLayout || 'collections';
+        // „Klasyka za darmo” z serwera lektora: także przy samych kolekcjach, nad nimi (ukrywa się ją w ustawieniach rzędów)
+        const klas = layout === 'collections' ? homeRows.visible(addons.boardCatalogs().filter((c) => c.addon.manifest.id === 'pl.lektor.klasyka')).map((c) => Object.assign(buildRow(c, rows), { state: 'idle' })) : [];
         if (layout !== 'addons') {
           const box = h('div.nc-box');
           rows.appendChild(box);
@@ -313,12 +315,15 @@ export function HomeView() {
               // The heaviest groups (directors, actors...) live in the Movies / Series tabs now.
               const HOME_SKIP = ['Legendary Directors', 'Actors', 'Film Collections', 'Networks'];
               const list = collectionRows(box, data.filter((c) => HOME_SKIP.indexOf(c.t) < 0)).map((x) => Object.assign(x, { state: 'idle' }));
-              pending = list.concat(pending); // they sit above the add-on rows
+              pending = klas.concat(list, pending.filter((x) => klas.indexOf(x) < 0)); // they sit above the add-on rows
               loadNearby();
             })
             .catch(() => box.appendChild(h('div.nc-hint', { text: t('Não foi possível carregar as coleções agora.') })));
         }
-        if (layout === 'collections') return;
+        if (layout === 'collections') {
+          pending = klas.concat(pending);
+          return void loadNearby();
+        }
         // Add-on catalogs plus MDBList lists, in the order the user chose (Settings → Home rows).
         const wl = tracker.watchlistEntry();
         const cats = homeRows.visible((wl ? [wl] : []).concat(addons.boardCatalogs(), mdblistRows.boardEntries()));
