@@ -45,6 +45,9 @@
   // too. Whatever happens, the app starts (without AVPlay it uses the browser's <video>).
   var webapisDone = !/Tizen/i.test(navigator.userAgent || '') || !!window.webapis;
   var startArgs = null;
+  // Pod TizenBrew strona nie sięgnie do plików telewizora; podaje go nasz program głosu (service/lektor-service.js).
+  // Program startuje razem z aplikacją, więc pytamy kilka razy.
+  var LOCAL = 'http://127.0.0.1:8098/webapis.js';
   function loadWebapis(list) {
     if (window.webapis || !list.length) {
       webapisDone = true;
@@ -52,14 +55,26 @@
       return;
     }
     var s = document.createElement('script');
+    var done = false;
     var next = function () {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
       if (s.parentNode) s.parentNode.removeChild(s);
-      loadWebapis(window.webapis ? [] : list.slice(1));
+      // Program głosu odpowiedział, że telewizor nie ma tego pliku albo go nie udostępnia: dalsze próby nic nie dadzą.
+      if (window.__webapisBrak) return loadWebapis([]);
+      var rest = list.slice(1);
+      setTimeout(function () {
+        loadWebapis(rest);
+      }, rest[0] === LOCAL && list[0] === LOCAL ? 600 : 0);
     };
     var timer = setTimeout(next, 1500);
+    if (list[0] === LOCAL) s.crossOrigin = 'anonymous';
     s.onload = s.onerror = function () {
-      clearTimeout(timer);
+      if (done) return;
       if (window.webapis) {
+        done = true;
+        clearTimeout(timer);
         webapisDone = true;
         if (startArgs !== null) start(startArgs);
       } else next();
@@ -67,7 +82,7 @@
     s.src = list[0];
     document.head.appendChild(s);
   }
-  if (!webapisDone) loadWebapis(['$WEBAPIS/webapis/webapis.js', 'file:///usr/share/webapis/webapis/webapis.js', 'file:///usr/bin/../share/webapis/webapis/webapis.js']);
+  if (!webapisDone) loadWebapis(location.protocol === 'http:' ? [LOCAL, LOCAL, LOCAL, LOCAL, LOCAL, LOCAL] : ['$WEBAPIS/webapis/webapis.js', 'file:///usr/share/webapis/webapis/webapis.js']);
   var realStart = start;
   start = function (base) {
     if (!webapisDone) {

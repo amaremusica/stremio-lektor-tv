@@ -30,6 +30,11 @@ try{set=clean(JSON.parse(fs.readFileSync(fs.existsSync(SETF)?SETF:NAME+'-ustawie
 var bad='';function readCfg(){try{var c=JSON.parse(fs.readFileSync(FILE,'utf8'));if(c.token!==bad)cfg=c;}catch(e){}}readCfg();
 // zajęty port nie może wywrócić całego TizenBrew; próbujemy przez minutę
 function listen(srv,port,host){var n=0;srv.on('error',function(e){if(++n<12)setTimeout(go,5000);else note({port:port,blad:e.code});});function go(){srv.listen(port,host);}go();}
+// Plik Samsunga z odtwarzaczem AVPlay: TizenBrew nie daje go stronie aplikacji, a leży na telewizorze.
+var WA=null;function webapis(){if(WA)return WA;var P=[env.LEKTOR_WEBAPIS||'/usr/share/webapis/webapis/webapis.js','/usr/share/webapis/webapis.js','/usr/tizen/webapis/webapis/webapis.js','/usr/lib/webapis/webapis/webapis.js'],i,e1=[];
+ for(i=0;i<P.length;i++){try{var t=fs.readFileSync(P[i],'utf8');note({webapis:P[i],znaki:t.length,poczatek:t.replace(/\/\*[\s\S]*?\*\//g,'').replace(/\s+/g,' ').slice(0,160)});return WA=t;}catch(e){e1.push(e.code||String(e.message).slice(0,40));}}
+ var d={};['/usr/share','/usr/share/webapis','/usr/lib'].forEach(function(k){try{d[k]=fs.readdirSync(k).filter(function(n){return /webapi|avplay/i.test(n);}).slice(0,6);}catch(e){d[k]=e.code||'?';}});
+ note({webapis:'brak',powody:e1,katalogi:d});return 'window.__webapisBrak=1;';}
 function note(o){var j=JSON.stringify(o);if(j===last)return;last=j;log.push(new Date().toISOString().slice(11,19)+' '+JSON.stringify(o).slice(0,400));if(log.length>300)log.shift();}
 function body(q,cb){var a=[],n=0;q.on('data',function(d){n+=d.length;if(n>16384){q.destroy();return;}a.push(d);});q.on('end',function(){cb(Buffer.concat(a).toString('utf8'));});}
 function ha(c,method,path,data,cb){var u=url.parse(c.url),lib=u.protocol==='https:'?https:http,done=false,b=data?JSON.stringify(data):'';function fin(e,s,buf,t){if(done)return;done=true;cb(e,s,buf,t);}
@@ -57,6 +62,7 @@ function lan(){var n=os.networkInterfaces(),k,i;for(k in n)for(i=0;i<n[k].length
 var J='application/json';
 listen(http.createServer(function(q,r){var o=q.headers.origin;if(ORIGINS.indexOf(o)<0)return send(r,403,'text/plain','');var h={'Access-Control-Allow-Origin':o,'Vary':'Origin'};
  if(q.method==='OPTIONS'){h['Access-Control-Allow-Headers']='Content-Type';h['Access-Control-Allow-Private-Network']='true';return send(r,204,'text/plain','',h);}
+ if(q.method==='GET'&&q.url==='/webapis.js')return send(r,200,'text/javascript; charset=utf-8',webapis(),h);
  if(q.method==='GET'&&q.url==='/stan'){if(!cfg)readCfg();return send(r,200,J,JSON.stringify(cfg?{gotowy:true,serwer:serwer(),ustawienia:set,imie:VOICES[set.mowa].n,adres:'http://'+lan()+':'+P2}:{ustawienia:set,serwer:serwer(),gotowy:false,pin:pin,adres:'http://'+lan()+':'+P2}),h);}
  if(q.method==='POST'&&q.url==='/log')return body(q,function(b){try{note(JSON.parse(b));}catch(e){}send(r,204,'text/plain','',h);});
  if(q.method==='POST'&&q.url==='/glos')return body(q,function(b){var t;try{t=String(JSON.parse(b).t).slice(0,400).trim();}catch(e){}if(!cfg||!t)return send(r,400,'text/plain','',h);

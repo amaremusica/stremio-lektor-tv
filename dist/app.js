@@ -16171,7 +16171,32 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       return dziala = false;
     });
   }
+  function samsung() {
+    var w = window.webapis;
+    var a = w && w.avplay;
+    var proba = function proba(f) {
+      try {
+        return String(f()).slice(0, 80);
+      } catch (e) {
+        return "błąd: " + String(e && (e.name || "") + " " + (e.message || "") || e).slice(0, 80);
+      }
+    };
+    return {
+      samsung: !!(a && a.open),
+      webapis: w ? Object.keys(w).slice(0, 20).join(",") : _typeof(w),
+      wersja: a ? proba(function () {
+        return a.getVersion();
+      }) : "",
+      stan: a ? proba(function () {
+        return a.getState();
+      }) : "",
+      tizen: _typeof(window.tizen)
+    };
+  }
   function pilnuj() {
+    if (/Tizen/i.test(navigator.userAgent)) setTimeout(function () {
+      return zapis(samsung());
+    }, 4e3);
     sprawdz();
     setInterval(function () {
       return !document.hidden && sprawdz();
@@ -17923,15 +17948,18 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     var isLive = !!opts.live || /^live:/.test(String(meta && meta.id || ""));
     var use51 = !isLive && available() && gotowy();
     var useAV = use51 || settings2.playerEngine !== "html5" && available();
-    var samsung = useAV ? create2({
+    if (!isLive && gotowy() && !use51) zapis({
+      serwer: "pominięty: brak odtwarzacza Samsunga"
+    });
+    var samsung2 = useAV ? create2({
       live: isLive
     }) : null;
-    var videoEl = use51 ? create3(samsung, {
+    var videoEl = use51 ? create3(samsung2, {
       start: function start() {
         return pendingStart / 1e3;
       },
       log: zapis
-    }) : samsung || h("video", {
+    }) : samsung2 || h("video", {
       preload: "auto"
     });
     var videoNode = useAV ? videoEl.node : videoEl;
@@ -35586,7 +35614,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2026-12-30T11:42:58.016Z";
+  var BUILD = "2026-12-30T11:55:38.230Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {

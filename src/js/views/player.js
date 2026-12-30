@@ -112,6 +112,7 @@ function PlayerView(opts) {
   // Działający serwer lektora wymaga odtwarzacza Samsunga (5.1), niezależnie od ustawienia.
   const use51 = !isLive && avvideo.available() && serwer51.gotowy();
   const useAV = use51 || (settings.playerEngine !== 'html5' && avvideo.available());
+  if (!isLive && serwer51.gotowy() && !use51) lektor.zapis({ serwer: 'pominięty: brak odtwarzacza Samsunga' });
   const samsung = useAV ? avvideo.create({ live: isLive }) : null;
   const videoEl = use51 ? serwer51.create(samsung, { start: () => pendingStart / 1000, log: lektor.zapis }) : samsung || h('video', { preload: 'auto' });
   const videoNode = useAV ? videoEl.node : videoEl;

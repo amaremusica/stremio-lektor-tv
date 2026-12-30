@@ -3,6 +3,7 @@
 // Gdy serwer nie jest potrzebny albo zawiedzie, ten sam odtwarzacz gra film prosto ze źródła.
 import * as store from '../lib/store.js';
 import { toast } from '../ui.js';
+import { zapis as zapisz } from './stremio.js';
 
 const GLOS = 'http://127.0.0.1:8098';
 let adres = '';
@@ -35,7 +36,21 @@ export function sprawdz() {
     .then((x) => (dziala = !!x.lektor51))
     .catch(() => (dziala = false));
 }
+// Do zapisu działania: czy telewizor dał nam swój odtwarzacz.
+function samsung() {
+  const w = window.webapis;
+  const a = w && w.avplay;
+  const proba = (f) => {
+    try {
+      return String(f()).slice(0, 80);
+    } catch (e) {
+      return 'błąd: ' + String((e && (e.name || '') + ' ' + (e.message || '')) || e).slice(0, 80);
+    }
+  };
+  return { samsung: !!(a && a.open), webapis: w ? Object.keys(w).slice(0, 20).join(',') : typeof w, wersja: a ? proba(() => a.getVersion()) : '', stan: a ? proba(() => a.getState()) : '', tizen: typeof window.tizen };
+}
 export function pilnuj() {
+  if (/Tizen/i.test(navigator.userAgent)) setTimeout(() => zapisz(samsung()), 4000);
   sprawdz();
   setInterval(() => !document.hidden && sprawdz(), 10000);
 }
