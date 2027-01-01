@@ -71,8 +71,10 @@ const porz = (n, k) => {
   const kon = (r) => (r === 'drug' && /^(e|y)/.test(k) ? 'drugi' + k.replace(/^y/, '') : m(r));
   return (a ? kon(a) + ' ' : '') + kon(b);
 };
+// „r” i „z” czytane osobno: zamar-zła, mar-znąć, Tar-zan. Głosy Google mylą je z „rz” jak w „morze”.
+const RZ = [/(mar|mier)(?=z[nłl])/giu, /((?:^|[^\p{L}])(?:przeciw)?(?:za|od|prze|wy|przy|ob|roz)mar)(?=za)/giu, /(mier)(?=zi)/giu, /((?:^|[^\p{L}])Tar)(?=zan(?:a|em|owi|y|ów|ami|om)?(?!\p{L}))/gu, /((?:^|[^\p{L}])er)(?=zac)/giu];
 export function wymowa(t) {
-  return t
+  return (/rz/i.test(t) ? RZ.reduce((x, r) => x.replace(r, '$1-'), t) : t)
     .replace(/(^|[\s„"])(o) (\d{1,2})(?=[.!?…]*$|,| rano| wieczorem| w nocy| po południu)/giu, (c, p, o, n) => (n > 0 && n < 25 ? p + o + ' ' + porz(+n, 'ej') : c))
     .replace(/(^|\s)(od|do|po|około|koło) (\d{1,2})(?= rano| wieczorem| w nocy| po południu)/giu, (c, p, o, n) => (n > 0 && n < 25 ? p + o + ' ' + porz(+n, 'ej') : c))
     .replace(/(^|\s)(\p{L}+ )?([2-9]) dzieci(?!\p{L})/giu, (c, p, s, n) => (/^(dla|bez|od|do|z|ze|o|przy|u|po|przed|nad|wśród) $/i.test(s || '') ? c : p + (s || '') + DZIECI[n] + ' dzieci'))
