@@ -115,6 +115,7 @@ export function create(av, o) {
   let cel = 0;
   let sciezka = null;
   let zdania = null;
+  let zPliku = false; // zdania wyrównane do napisów z pliku filmu
   let ust = null;
   let lektor = store.settings().lektor !== false;
   let blad = null;
@@ -134,7 +135,7 @@ export function create(av, o) {
     });
   }
   function wyslij() {
-    pytaj(S + '/sesja/' + ses.id, JSON.stringify({ zdania: zdania }), 8000).catch(() => {});
+    pytaj(S + '/sesja/' + ses.id, JSON.stringify({ zdania: zdania, zPliku: zPliku }), 8000).catch(() => {});
   }
   function zamknijSesje() {
     if (!ses) return;
@@ -185,7 +186,7 @@ export function create(av, o) {
         if (!potrzebny()) return wprost(cel);
         const start = Date.now();
         const wyslane = zdania;
-        return pytaj(S + '/sesja', JSON.stringify({ url: url, od: cel, sciezka: sciezka, czekaj: lektor && !zdania, zdania: lektor ? zdania || undefined : [], ust: ust, noc: noc }), 45000).then((s) => {
+        return pytaj(S + '/sesja', JSON.stringify({ url: url, od: cel, sciezka: sciezka, czekaj: lektor && !zdania, zdania: lektor ? zdania || undefined : [], zPliku: zPliku, ust: ust, noc: noc }), 45000).then((s) => {
           if (moj !== nr) return pytaj(S + '/sesja/' + s.id + '/koniec', '', 5000).catch(() => {});
           ses = s;
           if (toPlansza(s.dlugosc)) return;
@@ -331,8 +332,9 @@ export function create(av, o) {
     textTrackList: () => (ses ? [] : av.textTrackList()),
     selectText: (i) => (ses ? false : av.selectText(i)),
     // --- dla lektora ---
-    zdania: (z) => {
+    zdania: (z, wgPliku) => {
       zdania = z;
+      zPliku = !!wgPliku;
       if (ses) wyslij();
     },
     ustawienia: (u) => (ust = u),

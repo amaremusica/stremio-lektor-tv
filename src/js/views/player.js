@@ -2221,6 +2221,8 @@ function PlayerView(opts) {
           return tr ? lektor.polska(tr.lang || tr.language, tr.label) : null;
         },
         tlumacz: przetlumacz,
+        wyrownuje: () => Date.now() < wyrownujeDo,
+        zPliku: () => !!wgPliku && wgPliku === currentSub.id,
         pick: () => {
           const s = polishSubs().sort((a, b) => releaseInfo(b).score - releaseInfo(a).score)[0];
           if (!s) return;
@@ -2244,7 +2246,7 @@ function PlayerView(opts) {
         moje.cues = cues;
         if (!moje.sub) {
           moje.stan = 'jest';
-          moje.sub = { id: 'zpliku:' + video.id, lang: 'pol', addon: 'Plik filmu', label: 'Polskie napisy z pliku filmu', wczytaj: () => Promise.resolve(moje.cues) };
+          moje.sub = { id: 'zpliku:' + video.id, lang: 'pol', addon: 'Plik filmu', label: 'Polskie napisy z pliku filmu', zPliku: true, wczytaj: () => Promise.resolve(moje.cues) };
           // w tym czasie mogły dojść polskie napisy z dodatku
           const wolne = !polishSubs().length;
           addonSubs = (addonSubs || []).concat(moje.sub);
@@ -2301,7 +2303,7 @@ function PlayerView(opts) {
             if (!aktualne()) return;
             moje.cues = nowe;
             if (!moje.sub) {
-              moje.sub = { id: 'tlumaczenie:' + (en.id || en.url), lang: 'pol', addon: 'Tłumaczenie AI', label: 'Tłumaczenie AI z angielskiego', wczytaj: () => Promise.resolve(moje.cues) };
+              moje.sub = { id: 'tlumaczenie:' + (en.id || en.url), lang: 'pol', addon: 'Tłumaczenie AI', label: 'Tłumaczenie AI z angielskiego', czasy: 'eng', wczytaj: () => Promise.resolve(moje.cues) };
               addonSubs = (addonSubs || []).concat(moje.sub);
               autoDone.sub = true;
               return selectAddonSub(moje.sub, true);
@@ -2325,6 +2327,8 @@ function PlayerView(opts) {
     syncedBefore = null;
     syncScale = 1;
     autoSyncedId = '';
+    wgPliku = s.zPliku ? selection.id : '';
+    wyrownujeDo = 0;
     syncRequest++;
     renderer.setOffset(savedDelay());
     (s.wczytaj ? s.wczytaj() : subs.load(s.url, server.subtitlesProxy(s.url)))
@@ -2345,7 +2349,7 @@ function PlayerView(opts) {
         renderer.set(cues);
         // Automatic sync (like Nuvio): lined up with the film's own subtitle timing; applied only when sure.
         // A delay you set by hand for this film wins.
-        if (settings.subAutoSync !== false && !savedDelay()) fileSync(true);
+        if (settings.subAutoSync !== false && !savedDelay() && !s.zPliku) fileSync(true);
         if (!silent) toast(t('Legenda: {lang}', { lang: langName(s.lang) }));
       })
       .catch(() => {
@@ -2609,6 +2613,8 @@ function PlayerView(opts) {
   let syncedBefore = null;
   let autoSyncedId = '';
   let timeline = null; // { url, data } for this file
+  let wgPliku = ''; // napisy wyrównane do napisów z pliku filmu
+  let wyrownujeDo = 0; // do tej chwili lektor czeka na wynik
   const LANG3 = { en: 'eng', ar: 'ara', pt: 'por', es: 'spa', fr: 'fre', de: 'ger', it: 'ita', tr: 'tur', ru: 'rus', ja: 'jpn', ko: 'kor', zh: 'chi' };
   const sameLang = (a, b) => {
     const x = String(a || '').toLowerCase().split('-')[0];
@@ -2616,6 +2622,16 @@ function PlayerView(opts) {
     return !!x && !!y && (x === y || LANG3[x] === y || LANG3[y] === x || (x === 'fre' && y === 'fra') || (x === 'ger' && y === 'deu'));
   };
   function fileTimeline() {
+    // na tym telewizorze spis pliku czyta domowy serwer lektora
+    if (serwer51.gotowy() && /^https?:/i.test(playSrc || '')) {
+      const url = playSrc;
+      if (timeline && timeline.url === url) return Promise.resolve(timeline.data);
+      return serwer51.zapytaj(serwer51.stan().adres + '/czasy', JSON.stringify({ url: url }), 20000).then((r) => {
+        if (!r.tracks || !r.tracks.length) throw new Error('no subtitle');
+        timeline = { url: url, data: r };
+        return r;
+      });
+    }
     const urls = [stream && stream.url, mediaUrl].filter((u, i, a) => /^https?:\/\//i.test(u || '') && a.indexOf(u) === i);
     if (!urls.length) return Promise.reject(new Error('no link'));
     if (timeline && urls.indexOf(timeline.url) >= 0) return Promise.resolve(timeline.data);
@@ -2636,6 +2652,8 @@ function PlayerView(opts) {
     const v = setSubDelay(syncedBefore);
     syncedBefore = null;
     autoSyncedId = '';
+    wgPliku = '';
+    syncScale = 1;
     toast(t('Atraso da legenda: {n}s', { n: (v > 0 ? '+' : '') + v.toFixed(2) }));
   }
   // quiet: started by the app when a subtitle is loaded (a message only when it worked).
@@ -2644,19 +2662,23 @@ function PlayerView(opts) {
     const request = ++syncRequest;
     const mine = currentSub.id;
     const cues = currentCues;
-    const lang = ((addonSubs || []).find((x) => (x.url || x.id) === mine) || {}).lang;
+    const moj = (addonSubs || []).find((x) => (x.url || x.id) === mine) || {};
+    const lang = moj.czasy || moj.lang;
+    const gotowe = () => request === syncRequest && (wyrownujeDo = 0);
+    if (quiet) wyrownujeDo = Date.now() + 5000;
     if (!quiet) toast(t('Sincronizando com o filme...'), 3000);
     fileTimeline()
       .then((tl) => {
         if (!alive || request !== syncRequest || currentSub.id !== mine) return;
         // The film's subtitle in the same language first (most alike), then the others.
-        const tracks = tl.tracks.slice().sort((a, b) => (sameLang(b.lang, lang) ? 1 : 0) - (sameLang(a.lang, lang) ? 1 : 0) || (a.forced ? 1 : 0) - (b.forced ? 1 : 0));
+        const tracks = tl.tracks.slice().sort((a, b) => (sameLang(b.lang, lang) ? 1 : 0) - (sameLang(a.lang, lang) ? 1 : 0) || (a.forced ? 1 : 0) - (b.forced ? 1 : 0) || b.cues.length - a.cues.length);
         let best = null;
         tracks.slice(0, 4).forEach((tr) => {
           if (best) return;
           const r = align(tr.cues, cues);
           if (r && r.score > 0) best = r;
         });
+        gotowe();
         if (!best) return !quiet && toast(t('Não deu para sincronizar com segurança: a legenda não bate com a do filme. Tente outra legenda.'), 6000);
         syncedBefore = renderer.offset();
         syncScale = best.scale;
@@ -2664,11 +2686,13 @@ function PlayerView(opts) {
         // Applied, not saved: it is worked out again each time (a delay you set by hand is saved).
         renderer.setOffset(Math.round(best.offset * 100) / 100);
         autoSyncedId = mine;
+        wgPliku = mine;
         const v = renderer.offset();
         if (Math.abs(v) < 0.15 && best.scale === 1) return !quiet && toast(t('A legenda já está sincronizada com o filme.'), 4000);
         toast(t('Legenda sincronizada com o filme: {n}s', { n: (v > 0 ? '+' : '') + v.toFixed(2) }) + (best.scale !== 1 ? ' · ' + t('taxa de quadros corrigida') : ''), 4500);
       })
       .catch((e) => {
+        gotowe();
         if (quiet || !alive) return;
         const m = String((e && e.message) || '');
         toast(

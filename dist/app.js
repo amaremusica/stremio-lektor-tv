@@ -15923,6 +15923,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         if (n === 0 && v.currentTime > 5) say("Lektor: nie ma polskich napisów do tego filmu", 6e3);
         return;
       }
+      if (s51 && o.wyrownuje && o.wyrownuje()) return;
       var off = o.renderer.offset();
       if (key5 && key5.cues === cues && key5.off === off) return;
       stop4();
@@ -15938,7 +15939,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             s: Math.round(x.s * 1e3) / 1e3,
             t: x.t
           };
-        }));
+        }), !!(o.zPliku && o.zPliku()));
         voice = {
           reset: function reset() {}
         };
@@ -16893,6 +16894,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     var cel = 0;
     var sciezka = null;
     var zdania2 = null;
+    var zPliku2 = false;
     var ust = null;
     var _lektor = settings().lektor !== false;
     var blad = null;
@@ -16918,7 +16920,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     }
     function wyslij2() {
       pytaj(S + "/sesja/" + ses.id, JSON.stringify({
-        zdania: zdania2
+        zdania: zdania2,
+        zPliku: zPliku2
       }), 8e3).catch(function () {});
     }
     function zamknijSesje() {
@@ -16989,6 +16992,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           sciezka: sciezka,
           czekaj: _lektor && !zdania2,
           zdania: _lektor ? zdania2 || void 0 : [],
+          zPliku: zPliku2,
           ust: ust,
           noc: noc
         }), 45e3).then(function (s) {
@@ -17183,8 +17187,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         return ses ? false : av.selectText(i);
       },
       // --- dla lektora ---
-      zdania: function zdania(z) {
+      zdania: function zdania(z, wgPliku) {
         zdania2 = z;
+        zPliku2 = !!wgPliku;
         if (ses) wyslij2();
       },
       ustawienia: function ustawienia(u) {
@@ -23707,6 +23712,12 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         return tr ? polska(tr.lang || tr.language, tr.label) : null;
       },
       tlumacz: przetlumacz,
+      wyrownuje: function wyrownuje() {
+        return Date.now() < wyrownujeDo;
+      },
+      zPliku: function zPliku() {
+        return !!wgPliku && wgPliku === currentSub.id;
+      },
       pick: function pick() {
         var s = polishSubs().sort(function (a, b) {
           return releaseInfo(b).score - releaseInfo(a).score;
@@ -23741,6 +23752,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
               lang: "pol",
               addon: "Plik filmu",
               label: "Polskie napisy z pliku filmu",
+              zPliku: true,
               wczytaj: function wczytaj() {
                 return Promise.resolve(moje.cues);
               }
@@ -23816,6 +23828,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
                 lang: "pol",
                 addon: "Tłumaczenie AI",
                 label: "Tłumaczenie AI z angielskiego",
+                czasy: "eng",
                 wczytaj: function wczytaj() {
                   return Promise.resolve(moje.cues);
                 }
@@ -23847,6 +23860,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       syncedBefore = null;
       syncScale = 1;
       autoSyncedId = "";
+      wgPliku = s.zPliku ? selection.id : "";
+      wyrownujeDo = 0;
       syncRequest++;
       renderer.setOffset(savedDelay());
       (s.wczytaj ? s.wczytaj() : load3(s.url, subtitlesProxy(s.url))).then(function (cues) {
@@ -23863,7 +23878,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         renderer.setOffset(savedDelay());
         currentCues = cues;
         renderer.set(cues);
-        if (settings2.subAutoSync !== false && !savedDelay()) fileSync(true);
+        if (settings2.subAutoSync !== false && !savedDelay() && !s.zPliku) fileSync(true);
         if (!silent) toast(t("Legenda: {lang}", {
           lang: langName(s.lang)
         }));
@@ -24213,6 +24228,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     var syncedBefore = null;
     var autoSyncedId = "";
     var timeline = null;
+    var wgPliku = "";
+    var wyrownujeDo = 0;
     var LANG3 = {
       en: "eng",
       ar: "ara",
@@ -24233,6 +24250,20 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       return !!x && !!y && (x === y || LANG3[x] === y || LANG3[y] === x || x === "fre" && y === "fra" || x === "ger" && y === "deu");
     };
     function fileTimeline() {
+      if (gotowy() && /^https?:/i.test(playSrc || "")) {
+        var url2 = playSrc;
+        if (timeline && timeline.url === url2) return Promise.resolve(timeline.data);
+        return zapytaj(stan2().adres + "/czasy", JSON.stringify({
+          url: url2
+        }), 2e4).then(function (r) {
+          if (!r.tracks || !r.tracks.length) throw new Error("no subtitle");
+          timeline = {
+            url: url2,
+            data: r
+          };
+          return r;
+        });
+      }
       var urls = [stream && stream.url, mediaUrl].filter(function (u, i, a) {
         return /^https?:\/\//i.test(u || "") && a.indexOf(u) === i;
       });
@@ -24262,6 +24293,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       var v = setSubDelay(syncedBefore);
       syncedBefore = null;
       autoSyncedId = "";
+      wgPliku = "";
+      syncScale = 1;
       toast(t("Atraso da legenda: {n}s", {
         n: (v > 0 ? "+" : "") + v.toFixed(2)
       }));
@@ -24271,14 +24304,19 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       var request3 = ++syncRequest;
       var mine = currentSub.id;
       var cues = currentCues;
-      var lang3 = ((addonSubs || []).find(function (x) {
+      var moj = (addonSubs || []).find(function (x) {
         return (x.url || x.id) === mine;
-      }) || {}).lang;
+      }) || {};
+      var lang3 = moj.czasy || moj.lang;
+      var gotowe = function gotowe() {
+        return request3 === syncRequest && (wyrownujeDo = 0);
+      };
+      if (quiet) wyrownujeDo = Date.now() + 5e3;
       if (!quiet) toast(t("Sincronizando com o filme..."), 3e3);
       fileTimeline().then(function (tl) {
         if (!alive || request3 !== syncRequest || currentSub.id !== mine) return;
         var tracks2 = tl.tracks.slice().sort(function (a, b) {
-          return (sameLang(b.lang, lang3) ? 1 : 0) - (sameLang(a.lang, lang3) ? 1 : 0) || (a.forced ? 1 : 0) - (b.forced ? 1 : 0);
+          return (sameLang(b.lang, lang3) ? 1 : 0) - (sameLang(a.lang, lang3) ? 1 : 0) || (a.forced ? 1 : 0) - (b.forced ? 1 : 0) || b.cues.length - a.cues.length;
         });
         var best2 = null;
         tracks2.slice(0, 4).forEach(function (tr) {
@@ -24286,18 +24324,21 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           var r = align(tr.cues, cues);
           if (r && r.score > 0) best2 = r;
         });
+        gotowe();
         if (!best2) return !quiet && toast(t("Não deu para sincronizar com segurança: a legenda não bate com a do filme. Tente outra legenda."), 6e3);
         syncedBefore = renderer.offset();
         syncScale = best2.scale;
         renderer.set(rescale(currentCues || cues, best2.scale));
         renderer.setOffset(Math.round(best2.offset * 100) / 100);
         autoSyncedId = mine;
+        wgPliku = mine;
         var v = renderer.offset();
         if (Math.abs(v) < 0.15 && best2.scale === 1) return !quiet && toast(t("A legenda já está sincronizada com o filme."), 4e3);
         toast(t("Legenda sincronizada com o filme: {n}s", {
           n: (v > 0 ? "+" : "") + v.toFixed(2)
         }) + (best2.scale !== 1 ? " · " + t("taxa de quadros corrigida") : ""), 4500);
       }).catch(function (e) {
+        gotowe();
         if (quiet || !alive) return;
         var m = String(e && e.message || "");
         toast(/Matroska|no index|index|no text subtitles|no subtitle/i.test(m) ? t("Este arquivo não traz legenda própria para comparar. Ajuste o atraso à mão.") : /no link/.test(m) ? t("A sincronização automática funciona com arquivos tocados por link.") : t("Não consegui ler o arquivo agora."), 6e3);
@@ -39278,7 +39319,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2027-01-01T19:03:38.913Z";
+  var BUILD = "2027-01-01T20:18:47.870Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {

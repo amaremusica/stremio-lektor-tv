@@ -279,6 +279,8 @@ export function create(o) {
       if (n === 0 && v.currentTime > 5) say('Lektor: nie ma polskich napisów do tego filmu', 6000);
       return;
     }
+    // napisy są właśnie wyrównywane do filmu: serwer chwilę poczeka, zamiast zacząć za wcześnie
+    if (s51 && o.wyrownuje && o.wyrownuje()) return;
     const off = o.renderer.offset();
     if (key && key.cues === cues && key.off === off) return;
     stop();
@@ -287,7 +289,7 @@ export function create(o) {
     if (!ss.length) return say('Lektor: te napisy są puste');
     if (s51) {
       // głos miksuje serwer; tu tylko przekazujemy zdania
-      v.zdania(ss.map((x) => ({ s: Math.round(x.s * 1000) / 1000, t: x.t })));
+      v.zdania(ss.map((x) => ({ s: Math.round(x.s * 1000) / 1000, t: x.t })), !!(o.zPliku && o.zPliku()));
       voice = { reset: () => {} };
       run = { refresh: () => {}, stop: () => {} };
     } else {
