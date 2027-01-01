@@ -15743,6 +15743,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       var start4 = koniec + PRZERWA;
       var blisko = g && start4 - x.s > -0.5 && start4 - x.s < 1;
       if (blisko && (x.t.length < 25 || g.ost < 25) && g.t.length + x.t.length < 110) {
+        (g.c = g.c || []).push([g.t.length + 1, Math.round((x.s - g.s) * 1e3) / 1e3]);
         g.t += " " + x.t;
         g.e = x.e;
         g.ost = x.t.length;
@@ -15937,7 +15938,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         v.zdania(ss.map(function (x) {
           return {
             s: Math.round(x.s * 1e3) / 1e3,
-            t: x.t
+            t: x.t,
+            c: x.c
           };
         }), !!(o.zPliku && o.zPliku()));
         voice = {
@@ -39319,7 +39321,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2027-01-01T20:18:47.870Z";
+  var BUILD = "2027-01-01T20:26:38.746Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {

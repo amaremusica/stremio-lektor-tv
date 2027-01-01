@@ -116,6 +116,7 @@ export function razem(ss) {
     const start = koniec + PRZERWA; // tu wypadłoby to zdanie, czytane w grupie
     const blisko = g && start - x.s > -0.5 && start - x.s < 1;
     if (blisko && (x.t.length < 25 || g.ost < 25) && g.t.length + x.t.length < 110) {
+      (g.c = g.c || []).push([g.t.length + 1, Math.round((x.s - g.s) * 1000) / 1000]); // serwer zacznie to zdanie w jego własnym czasie
       g.t += ' ' + x.t;
       g.e = x.e;
       g.ost = x.t.length;
@@ -289,7 +290,7 @@ export function create(o) {
     if (!ss.length) return say('Lektor: te napisy są puste');
     if (s51) {
       // głos miksuje serwer; tu tylko przekazujemy zdania
-      v.zdania(ss.map((x) => ({ s: Math.round(x.s * 1000) / 1000, t: x.t })), !!(o.zPliku && o.zPliku()));
+      v.zdania(ss.map((x) => ({ s: Math.round(x.s * 1000) / 1000, t: x.t, c: x.c })), !!(o.zPliku && o.zPliku()));
       voice = { reset: () => {} };
       run = { refresh: () => {}, stop: () => {} };
     } else {
