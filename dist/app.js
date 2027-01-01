@@ -15926,7 +15926,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       }
       if (s51 && o.wyrownuje && o.wyrownuje()) return;
       var off = o.renderer.offset();
-      if (key5 && key5.cues === cues && key5.off === off) return;
+      if (key5 && key5.cues === cues && key5.off === off && (!s51 || v.maZdania())) return;
       stop4();
       key5 = {
         cues: cues,
@@ -17189,6 +17189,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         return ses ? false : av.selectText(i);
       },
       // --- dla lektora ---
+      maZdania: function maZdania() {
+        return zdania2 !== null;
+      },
       zdania: function zdania(z, wgPliku) {
         zdania2 = z;
         zPliku2 = !!wgPliku;
@@ -39321,7 +39324,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2027-01-01T20:26:38.746Z";
+  var BUILD = "2027-01-01T21:26:21.932Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {

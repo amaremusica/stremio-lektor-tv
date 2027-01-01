@@ -332,6 +332,7 @@ export function create(av, o) {
     textTrackList: () => (ses ? [] : av.textTrackList()),
     selectText: (i) => (ses ? false : av.selectText(i)),
     // --- dla lektora ---
+    maZdania: () => zdania !== null,
     zdania: (z, wgPliku) => {
       zdania = z;
       zPliku = !!wgPliku;

@@ -283,7 +283,8 @@ export function create(o) {
     // napisy są właśnie wyrównywane do filmu: serwer chwilę poczeka, zamiast zacząć za wcześnie
     if (s51 && o.wyrownuje && o.wyrownuje()) return;
     const off = o.renderer.offset();
-    if (key && key.cues === cues && key.off === off) return;
+    // po ponownym połączeniu z filmem odtwarzacz nie ma już zdań: wysyłamy je jeszcze raz
+    if (key && key.cues === cues && key.off === off && (!s51 || v.maZdania())) return;
     stop();
     key = { cues: cues, off: off };
     const ss = zdania(cues, off);
