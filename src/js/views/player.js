@@ -38,6 +38,7 @@ import { pinDialog } from './profiles.js';
 import { askRating } from './rating.js';
 import * as lektor from '../lektor/stremio.js';
 import { obsada } from '../lektor/obsada.js';
+import { streszczenie, minione, OD } from '../lektor/streszczenie.js';
 
 const HIDE_MS = 5000;
 const SAVE_MS = 15000;
@@ -148,7 +149,8 @@ function PlayerView(opts) {
   const fitBtn = h('div.btn', { focusable: true, html: '<span class="ico">⛶</span>' + t('Tela'), onSelect: () => fitMenu() });
   // Screen, chapters, sleep, clock, info and the time display live together under "More".
   const moreBtn = h('div.btn', { focusable: true, html: '<span class="ico">⋯</span>' + t('Mais'), onSelect: () => moreMenu() });
-  const buttons = h('div.p-buttons', { 'data-group': '' }, [playBtn, audioBtn, subsBtn, srcBtn, lockBtn, moreBtn, nextBtn]);
+  const coBtn = h('div.btn', { focusable: true, text: 'Co przegapiłem?', style: { display: 'none' }, onSelect: () => coBylo() });
+  const buttons = h('div.p-buttons', { 'data-group': '' }, [playBtn, audioBtn, subsBtn, srcBtn, lockBtn, moreBtn, coBtn, nextBtn]);
   const spinner = h('div.p-center', null, h('div.spinner'));
   const msgEl = h('div.p-msg');
   const skipFill = h('i');
@@ -205,6 +207,29 @@ function PlayerView(opts) {
         log: lektor.zapis,
       });
   if (aktorzy) overlay.appendChild(aktorzy.el);
+
+  // „Co przegapiłem?”: streszczenie z napisów, które już minęły.
+  const streszcz = streszczenie({
+    root: el,
+    tytul: () => [meta.name, meta.releaseInfo, opts.isSeries ? 'S' + video.season + 'E' + video.episode : ''].filter(Boolean).join(' '),
+    pozycja: () => videoEl.currentTime || 0,
+    teksty: () => {
+      const t = videoEl.currentTime || 0;
+      // w trakcie tłumaczenia wcześniejsze napisy mogą być jeszcze puste, więc bierzemy angielski oryginał
+      if (tlum && tlum.en) return Promise.resolve(minione(tlum.en, t));
+      const teraz = currentSub.kind === 'addon' && currentCues ? minione(renderer.timeline(), t - renderer.offset()) : [];
+      if (teraz.join(' ').length >= 400) return Promise.resolve(teraz);
+      const s = ['pl', 'en'].map((j) => (addonSubs || []).filter((x) => x.url && lang2(x.lang) === j).sort((a, b) => releaseInfo(b).score - releaseInfo(a).score)[0]).find(Boolean);
+      return s ? subs.load(s.url, server.subtitlesProxy(s.url)).then((c) => minione(c, t)) : Promise.resolve(teraz);
+    },
+    graj: () => (resumePlay(), showControls(bar)),
+    stop: () => close(),
+    log: lektor.zapis,
+  });
+  function coBylo() {
+    if (!videoEl.paused) togglePlay();
+    streszcz.otworz();
+  }
 
   const renderer = subs.Renderer(subsEl);
   renderer.stripSDH(settings.subtitleStripSDH);
@@ -687,6 +712,7 @@ function PlayerView(opts) {
   });
   videoEl.addEventListener('playing', () => {
     wantPlaying = true;
+    if (streszcz.zamknij()) nav.focus(bar); // wznowione z telefonu
     if (!hasPlayed) scheduleAudioPick();
     if (!hasPlayed) showAge();
     if (pendingRestoreAudio !== null) {
@@ -1789,6 +1815,8 @@ function PlayerView(opts) {
     knobEl.style.left = pct + '%';
     seekLabel.style.left = pct + '%';
     curTimeEl.textContent = fmtTime(pos);
+    const co = !isLive && pos >= OD && serwer51.maTlumacza() ? '' : 'none';
+    if (coBtn.style.display !== co && nav.current() !== coBtn) coBtn.style.display = co;
     // End of the bar: the full length, or what is left (Settings via the More menu).
     if (!isFinite(d)) durEl.textContent = '--:--';
     else if (store.settings().timeDisplay === 'remaining') durEl.textContent = '−' + fmtTime(Math.max(0, d - pos));
@@ -2263,6 +2291,7 @@ function PlayerView(opts) {
       .then((cues) => {
         if (!aktualne()) return;
         if (!cues.length) throw new Error('puste');
+        moje.en = cues;
         moje.stop = tlumacz({
           tytul: [meta.name, meta.releaseInfo, opts.isSeries ? 'S' + video.season + 'E' + video.episode : ''].filter(Boolean).join(' '),
           cues: cues,
@@ -2930,6 +2959,7 @@ function PlayerView(opts) {
       alive = false;
       if (lek) lek.destroy();
       if (aktorzy) aktorzy.stop();
+      streszcz.zamknij();
       pendingErr = null;
       stopCache();
       clearTimeout(undoSkipTimer);

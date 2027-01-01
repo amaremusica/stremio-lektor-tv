@@ -1,6 +1,7 @@
 // Lektor PL w odtwarzaczu Stremio: czyta polskie napisy wybrane w aplikacji i ścisza film.
 import './rdzen.js';
 import './glos.js';
+import './miary.js';
 import * as store from '../lib/store.js';
 import { toast } from '../ui.js';
 
@@ -43,6 +44,29 @@ export function czysc(text) {
   return /[\p{L}\d]/u.test(out) ? out.replace(/\s+/g, ' ') : '';
 }
 
+// Stopy, funty i mile na metry, kilogramy i kilometry. Gotowe zdania pamiętamy, bo przy tłumaczeniu lista wraca co chwilę.
+let znaneMiary = { cechy: '', m: new Map() };
+function miary(ss) {
+  const M = window.LektorMiary;
+  if (!M || store.settings().lektorMiary === false || !ss.length) return ss;
+  const f = M.cechy(ss.map((x) => x.t)), c = JSON.stringify(f);
+  if (znaneMiary.cechy !== c || znaneMiary.m.size > 6000) znaneMiary = { cechy: c, m: new Map() };
+  const m = znaneMiary.m;
+  ss.forEach((x) => {
+    let t = m.get(x.t);
+    if (t === undefined) {
+      try {
+        t = M.przelicz(x.t, Object.assign({}, f));
+      } catch (e) {
+        t = x.t;
+      }
+      m.set(x.t, t);
+    }
+    x.t = t;
+  });
+  return ss;
+}
+
 export function zdania(cues, offset) {
   const list = [];
   let prev = '';
@@ -58,7 +82,7 @@ export function zdania(cues, offset) {
     prev = t;
     list.push({ s: Math.max(0, s), d: c.end - c.start, t: t });
   });
-  return razem(L.sentences(list).map((x) => Object.assign(x, { t: wymowa(x.t.replace(/^[-–—\s]+/, '')) })));
+  return razem(miary(L.sentences(list)).map((x) => Object.assign(x, { t: wymowa(x.t.replace(/^[-–—\s]+/, '')) })));
 }
 
 // Głos Google sam dobrze odmienia prawie wszystkie liczby (daty, godziny z minutami, wieki, kwoty).

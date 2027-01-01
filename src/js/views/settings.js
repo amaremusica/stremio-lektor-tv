@@ -1520,6 +1520,12 @@ export function SettingsView() {
           render();
         }, toggle(s.lektorNapisy === true))
       );
+      body.appendChild(
+        row('Przeliczaj miary amerykańskie', 'Lektor czyta metry, kilogramy i litry zamiast stóp, funtów i galonów', '', () => {
+          store.saveSettings({ lektorMiary: store.settings().lektorMiary === false });
+          render();
+        }, toggle(s.lektorMiary !== false))
+      );
       const lekRow = row('Głos, szybkość i głośność', 'Otwórz ten adres na telefonie w domowym Wi-Fi', '…', null);
       body.appendChild(lekRow);
       const serRow = row('Serwer 5.1', 'Lektor w głośniku centralnym i film w Dolby 5.1. Adres zmienisz na stronie powyżej', '…', null);

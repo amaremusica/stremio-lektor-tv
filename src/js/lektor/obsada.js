@@ -3,6 +3,8 @@
 import { h, clear } from '../lib/dom.js';
 import * as nav from '../lib/nav.js';
 import * as extras from '../api/extras.js';
+import * as stremio from '../api/stremio.js';
+import { toast } from '../ui.js';
 
 const KEY = nav.KEY;
 export function lata(n) {
@@ -159,10 +161,34 @@ export function obsada(o) {
         tresc.appendChild(h('div.person-facts', null, fakty.map((f) => h('div', { text: f }))));
         if (p.biography) tresc.appendChild(h('div.person-bio', { text: p.biography }));
         const r = role(p.credits, dane && dane.tmdb);
+        const podpis = (c) => (opis.textContent = c.name + (c.role ? '  ·  jako ' + c.role : '') + '  ·  ' + (c.zapisany ? '✓ w bibliotece' : 'OK: dodaj do biblioteki'));
+        const zapisz = (c, el) => {
+          if (c.trwa) return;
+          c.trwa = true;
+          extras
+            .tmdbImdb(c.type, c.tmdb)
+            .then((imdb) => {
+              if (!imdb) return toast('Tego tytułu nie ma w Stremio.', 4000);
+              const byl = stremio.isInLibrary(imdb);
+              // usuwamy tylko to, co przed chwilą dodano tutaj
+              if (byl && !c.zapisany) {
+                c.zapisany = true;
+                toast('„' + c.name + '” już jest w bibliotece', 3000);
+              } else {
+                c.zapisany = !byl;
+                stremio.setInLibrary({ id: imdb, type: c.type === 'tv' ? 'series' : 'movie', name: c.name, poster: c.poster }, !byl);
+                toast('„' + c.name + (byl ? '” usunięto z biblioteki' : '” dodano do biblioteki'), 3000);
+              }
+              el.classList.toggle('zapisany', c.zapisany);
+              if (otwarta && nav.current() === el) podpis(c);
+            })
+            .catch(() => toast('Nie udało się dodać do biblioteki. Spróbuj jeszcze raz.', 4000))
+            .then(() => (c.trwa = false));
+        };
         o.log({ aktor: a.id, filmy: r.length });
         r.forEach((c) =>
           filmy.appendChild(
-            h('div.ok-film', { focusable: true, onFocus: () => (opis.textContent = c.name + (c.role ? '  ·  jako ' + c.role : '')) }, [
+            h('div.ok-film', { focusable: true, onFocus: () => podpis(c), onSelect: (x) => zapisz(c, x) }, [
               obraz(c.poster.replace('/w342/', '/w185/'), c.name),
               h('div.nm', { text: c.name }),
               h('div.ch', { text: [c.year, c.type === 'tv' ? 'serial' : ''].filter(Boolean).join(' · ') }),

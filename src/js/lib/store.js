@@ -124,7 +124,7 @@ export function set(key, value) {
 
 // ---------- Preferências ----------
 // Da TV (iguais para todos os perfis):
-const DEVICE_KEYS = ['serverUrl', 'tmdbKey', 'mdblistKey', 'smoothScroll', 'perfMode', 'devlogUrl', 'lastUpdateCheck', 'askProfile', 'oledProtection', 'wizardDone', 'language', 'traktClientId', 'traktClientSecret', 'simklClientId', 'playerEngine', 'lektor', 'lektorNapisy', 'animeSkipClientId', 'animeSkip', 'librarySource', 'progressSource', 'debridEnabled', 'debridProvider', 'realDebridKey', 'torboxKey', 'premiumizeKey', 'mediaServer', 'mediaServerEnabled', 'mediaServerDeviceId', 'rpdbKey', 'parentalGuide', 'subdlKey', 'screensaver', 'realDebridAuth', 'appFont', 'clock24', 'omdbKey', 'comicvineKey', 'region', 'mangaLangs', 'readerMode', 'suwayomiUrl', 'suwayomiNsfw', 'kidsMode', 'kidsPin', 'kidsMaxAge', 'kidsLimitMin', 'kidsUsage', 'blockedTitles', 'seekrKey', 'streamCacheMB', 'cacheUseUsb', 'lastSpeedMbps'];
+const DEVICE_KEYS = ['serverUrl', 'tmdbKey', 'mdblistKey', 'smoothScroll', 'perfMode', 'devlogUrl', 'lastUpdateCheck', 'askProfile', 'oledProtection', 'wizardDone', 'language', 'traktClientId', 'traktClientSecret', 'simklClientId', 'playerEngine', 'lektor', 'lektorNapisy', 'lektorMiary', 'animeSkipClientId', 'animeSkip', 'librarySource', 'progressSource', 'debridEnabled', 'debridProvider', 'realDebridKey', 'torboxKey', 'premiumizeKey', 'mediaServer', 'mediaServerEnabled', 'mediaServerDeviceId', 'rpdbKey', 'parentalGuide', 'subdlKey', 'screensaver', 'realDebridAuth', 'appFont', 'clock24', 'omdbKey', 'comicvineKey', 'region', 'mangaLangs', 'readerMode', 'suwayomiUrl', 'suwayomiNsfw', 'kidsMode', 'kidsPin', 'kidsMaxAge', 'kidsLimitMin', 'kidsUsage', 'blockedTitles', 'seekrKey', 'streamCacheMB', 'cacheUseUsb', 'lastSpeedMbps'];
 
 const DEFAULT_SETTINGS = {
   // TV
@@ -155,6 +155,7 @@ const DEFAULT_SETTINGS = {
   subtitleLangs: ['pol', 'pl'], // lektor czyta polskie napisy
   lektor: true,
   lektorNapisy: false,
+  lektorMiary: true,
   subtitleLang2: [], // optional second subtitle language (e.g. English alongside Arabic)
   onlyMySubLangs: true, // show only selected languages in player subtitle/audio menus (with "Show all" at bottom)
   audioLangs: [], // vazio = mantém o áudio padrão do arquivo (original do filme/série)
