@@ -33,7 +33,7 @@ import * as tracker from '../api/tracker.js';
 import * as watchlist from '../lib/watchlist.js';
 import * as opis from '../lektor/opis.js';
 import { gatunek } from '../lektor/gatunki.js';
-import { niegotowe } from '../lektor/zrodla.js';
+import { niegotowe, jezyki, klucz, porownaj } from '../lektor/zrodla.js';
 
 export function openDetails(type, id, opts) {
   router.push(DetailsView(type, id, opts || {}));
@@ -42,10 +42,12 @@ export function openDetails(type, id, opts) {
 // Quality of a source from its name/title: '4k', '1080', '720', '480' or '' when it doesn't say.
 export function qualityOf(s) {
   const text = (s.name || '') + ' ' + (s.title || s.description || '') + ' ' + ((s.behaviorHints && s.behaviorHints.filename) || '');
-  if (/2160p|\\b4k\\b|\\buhd\\b/i.test(text)) return '4k';
-  if (/1080p|\\bfhd\\b|full.?hd/i.test(text)) return '1080';
-  if (/720p|\\bhd\\b/i.test(text)) return '720';
-  if (/480p|576p|360p|\\bsd\\b/i.test(text)) return '480';
+  if (/2160p/i.test(text)) return '4k';
+  if (/1080[pi]/i.test(text)) return '1080';
+  if (/720p/i.test(text)) return '720';
+  if (/480p|576p|360p/i.test(text)) return '480';
+  if (/\b4k\b|\buhd\b/i.test(text)) return '4k';
+  if (/\bfhd\b|full.?hd/i.test(text)) return '1080';
   return '';
 }
 
@@ -632,6 +634,9 @@ function DetailsView(type, id, opts) {
     else if (/\b5[ .]1\b/.test(text)) add('audio', { t: '5.1' });
     if (/arabic|\bara\b|عربي/i.test(text)) add('lang', { t: t('Árabe') });
     else if (/\bmulti\b/i.test(text)) add('lang', { t: 'Multi' });
+    const jez = jezyki(s);
+    if (jez.audio) add('lang', { t: /lektor/i.test(text) ? 'Lektor PL' : /dub/i.test(text) ? 'Dubbing PL' : 'Polski dźwięk', pl: true });
+    if (jez.napisy) add('lang', { t: 'Napisy PL', pl: true });
     const sz = streamSize(s);
     if (sz) {
       const mb = sz.gb * 1024;
@@ -676,13 +681,16 @@ function DetailsView(type, id, opts) {
       list.appendChild(el);
       return { addon: a, el: el, count: 0, done: false };
     });
+    // kolejność „jakość, lektor, napisy PL”: źródła wszystkich dodatków w jednej liście
+    const wspolna = h('div.stream-group');
+    list.appendChild(wspolna);
     // niegotowe źródła wszystkich dodatków: na samym końcu listy
     groups.forEach((g) => list.appendChild((g.czeka = h('div.stream-group'))));
     const loadingLine = spinnerLine(t('Buscando fontes nos addons...'));
     list.appendChild(loadingLine);
     let filter = 'all';
     let qual = store.settings().sourceQuality || 'all';
-    let sortBy = store.settings().sourceSort || 'default';
+    let sortBy = store.settings().sourceSort || 'default'; // default = jakość, lektor, napisy PL; addon = kolejność dodatków
     let pendingCount = srcs.length;
     const all = [];
     let autoFocused = null;
@@ -690,7 +698,7 @@ function DetailsView(type, id, opts) {
     // Smart Choice: picks a source once the debrid add-ons answer (or after SMART_WAIT_MS),
     // unless the user moves the focus first.
     let smartActive = !!smart;
-    const smartTimer = smartActive ? setTimeout(() => decideSmart(true), SMART_WAIT_MS) : null;
+    const smartTimer = smartActive ? setTimeout(() => decideSmart(true), sortBy === 'default' ? 6000 : SMART_WAIT_MS) : null;
 
     function stopSmart() {
       smartActive = false;
@@ -702,8 +710,21 @@ function DetailsView(type, id, opts) {
     // very high bitrates (the badges marked as warnings) last, and 4K/HDR after 1080p (over Wi-Fi
     // the 2017 TVs break up on them).
     const preferArabic = store.settings().preferArabicDub === true;
+    const kluczZrodla = (s, gi, si) => klucz(s, { gotowe: !niegotowe(s) && server.isPlayableType(s) && (!server.needsServer(s) || serverOk), paczka: isPack(s), jakosc: qualRank(qualityOf(s)), mbps: streamMbps(s), limit: netLimitMbps(), dodatek: gi, nr: si });
     function smartCandidates() {
       const out = [];
+      if (sortBy === 'default') {
+        const zmierzone = +store.settings().lastSpeedMbps || 0;
+        groups.forEach((g, gi) =>
+          (g.streams || []).forEach((s, si) => {
+            if (!server.isPlayableType(s) || (server.needsServer(s) && !serverOk)) return;
+            const pasuje = qual === 'all' || (qual === 'fit' ? fitsConnection(s) : qualityOf(s) === qual);
+            // szybszy niż zmierzony internet: na pewno będzie się zacinać
+            out.push({ s: s, k: [pasuje ? 0 : 1, preferArabic && !isArabicDub(s) ? 1 : 0, zmierzone && streamMbps(s) > zmierzone ? 1 : 0].concat(kluczZrodla(s, gi, si)) });
+          })
+        );
+        return out.sort((x, y) => porownaj(x.k, y.k)).map((x) => x.s);
+      }
       groups.forEach((g, gi) => {
         (g.streams || []).forEach((s, si) => {
           if (!server.isPlayableType(s)) return;
@@ -729,7 +750,8 @@ function DetailsView(type, id, opts) {
       const list = smartCandidates();
       const debridPending = groups.some((g) => addonRank(g.addon) === 0 && !g.done);
       const best = list[0];
-      const clean = best && !niegotowe(best) && !server.needsServer(best) && !streamBadges(best).some((b) => b.warn);
+      // w kolejności „jakość, lektor, napisy PL” ruszamy przed czasem tylko wtedy, gdy lepszego już nie będzie
+      const clean = best && !niegotowe(best) && !server.needsServer(best) && (sortBy === 'default' ? qualityOf(best) === '4k' && jezyki(best).audio && !isPack(best) : !streamBadges(best).some((b) => b.warn));
       if (!best) {
         if (pendingCount <= 0 || timedOut) {
           stopSmart();
@@ -763,7 +785,7 @@ function DetailsView(type, id, opts) {
       const g = groups.find((x) => x.addon.transportUrl === filter);
       filterBtn.textContent = (g ? g.addon.manifest.name : t('Todos')) + ' ▾';
       qualBtn.textContent = ({ all: t('Qualidade'), fit: '⚡ ' + t('Para sua internet'), '4k': '4K', '1080': '1080p', '720': '720p', '480': '480p' }[qual] || t('Qualidade')) + ' ▾';
-      sortBtn.textContent = ({ default: t('Ordenar'), light: t('Mais leve'), quality: t('Maior qualidade'), size: t('Menor tamanho'), seeds: t('Mais seeds') }[sortBy] || t('Ordenar')) + ' ▾';
+      sortBtn.textContent = ({ default: 'Polecane', addon: t('Ordenar'), light: t('Mais leve'), quality: t('Maior qualidade'), size: t('Menor tamanho'), seeds: t('Mais seeds') }[sortBy] || t('Ordenar')) + ' ▾';
       barFill.style.width = Math.round(((srcs.length - pendingCount) / srcs.length) * 100) + '%';
       if (smartActive) {
         sub.textContent = t('Escolha inteligente: procurando a melhor fonte...') + '  ·  ' + t('aperte uma seta para escolher você');
@@ -798,8 +820,8 @@ function DetailsView(type, id, opts) {
       return q === '4k' ? 4 : q === '1080' ? 3 : q === '720' ? 2 : q === '480' ? 1 : 0;
     }
     function sortStreamsList(arr) {
-      if (sortBy === 'default' && qual !== 'fit') return arr;
-      const mode = sortBy === 'default' && qual === 'fit' ? 'fit' : sortBy;
+      if (sortBy === 'addon' && qual !== 'fit') return arr;
+      const mode = sortBy === 'addon' && qual === 'fit' ? 'fit' : sortBy;
       return arr
         .map((s, i) => ({ s: s, i: i, sz: streamSize(s), mbps: streamMbps(s), q: qualRank(qualityOf(s)), seeds: streamSeeds(s) }))
         .sort((a, b) => {
@@ -812,16 +834,38 @@ function DetailsView(type, id, opts) {
         })
         .map((x) => x.s);
     }
+    // Dokłada źródła dodatku na właściwe miejsca wspólnej listy; to, na czym stoi pilot, nie ucieka z ekranu.
+    function wstawDoWspolnej(g) {
+      (g.wpisy || []).forEach((x) => x.parentNode && x.parentNode.removeChild(x));
+      const gi = groups.indexOf(g);
+      const cur = nav.current();
+      const stoi = cur && cur !== autoFocused && wspolna.contains(cur) ? cur : null;
+      const bylo = stoi ? stoi.offsetTop : 0;
+      g.wpisy = (g.streams || []).map((s, si) => nowyWpis(g, s, kluczZrodla(s, gi, si)));
+      g.wpisy.sort((a, b) => porownaj(a.__k, b.__k));
+      let przed = wspolna.firstChild;
+      g.wpisy.forEach((x) => {
+        while (przed && porownaj(przed.__k, x.__k) <= 0) przed = przed.nextSibling;
+        wspolna.insertBefore(x, przed);
+      });
+      if (stoi) list.scrollTop += stoi.offsetTop - bylo;
+    }
+    function nowyWpis(g, s, k) {
+      const item = streamItem(s, video, serverOk, all, stopSmart);
+      item.__q = qualityOf(s);
+      item.__fit = fitsConnection(s);
+      item.__k = k;
+      item.__g = g;
+      if (!qualityShown(item)) item.style.display = 'none';
+      return item;
+    }
     function renderGroupStreams(g) {
       clear(g.el);
       clear(g.czeka);
+      if (sortBy === 'default') return wstawDoWspolnej(g);
       const sorted = sortStreamsList(g.streams || []);
       sorted.forEach((s) => {
-        const item = streamItem(s, video, serverOk, all, stopSmart);
-        item.__q = qualityOf(s);
-        item.__fit = fitsConnection(s);
-        if (!qualityShown(item)) item.style.display = 'none';
-        (niegotowe(s) ? g.czeka : g.el).appendChild(item);
+        (niegotowe(s) ? g.czeka : g.el).appendChild(nowyWpis(g, s, null));
       });
     }
 
@@ -832,6 +876,7 @@ function DetailsView(type, id, opts) {
     }
 
     function qualityShown(el) {
+      if (filter !== 'all' && el.__g.addon.transportUrl !== filter) return false;
       if (qual === 'fit') return !!el.__fit;
       return qual === 'all' || el.__q === qual;
     }
@@ -840,7 +885,8 @@ function DetailsView(type, id, opts) {
     }
     function sortMenu() {
       const S = [
-        { id: 'default', label: t('Padrão (ordem do addon)') },
+        { id: 'default', label: 'Polecane', sub: 'Najlepsza jakość, potem polski lektor, potem polskie napisy' },
+        { id: 'addon', label: t('Padrão (ordem do addon)') },
         { id: 'light', label: t('Mais leve para a internet'), sub: t('Menor taxa (Mbps) primeiro') },
         { id: 'quality', label: t('Maior qualidade primeiro'), sub: '4K → 1080p → 720p' },
         { id: 'size', label: t('Menor tamanho primeiro'), sub: 'GB / MB' },
@@ -854,6 +900,7 @@ function DetailsView(type, id, opts) {
             stopSmart();
             sortBy = v;
             store.saveSettings({ sourceSort: v });
+            clear(wspolna);
             groups.forEach((g) => g.done && renderGroupStreams(g));
             applyFilter();
           },
@@ -961,7 +1008,7 @@ function DetailsView(type, id, opts) {
     if (isPack(s)) tags.push(h('span.s-tag.warn', { text: t('Pacote') }));
     streamBadges(s)
       .filter((b) => !b.hide)
-      .forEach((b) => tags.push(h('span.s-tag', { cls: b.warn ? 'warn' : '', text: b.t })));
+      .forEach((b) => tags.push(h('span.s-tag', { cls: b.warn ? 'warn' : b.pl ? 'ok' : '', text: b.t })));
     if (store.settings().preferArabicDub === true && isArabicDub(s)) tags.unshift(h('span.s-tag.ok', { text: t('Árabe') }));
     // The title as the add-on sent it, with the size formatted cleanly for TV distance.
     let shownTitle = dots(s.title || s.description || '').trim();

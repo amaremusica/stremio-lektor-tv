@@ -16706,6 +16706,43 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   function plansza(sekundy, minutyFilmu) {
     return sekundy > 0 && (minutyFilmu ? minutyFilmu > 5 && sekundy < 120 : sekundy < 30);
   }
+  var PO_POLSKU = /poli[s\u017F]h|pol[s\u017F][k\u212A]i|(?:\uD83C\uDDF5)(?:\uD83C\uDDF1)|(^|(?:(?![a-z\u017F\u212A\uD800-\uDFFF])[^]|[\uD800-\uDBFF][\uDC00-\uDFFF]))(pl|pol)((?:(?![a-z\u017F\u212A\uD800-\uDFFF])[^]|[\uD800-\uDBFF][\uDC00-\uDFFF])|$)/i;
+  var SEKCJA = /((?:\uD83C\uDF0E)|(?:\uD83C\uDF0D)|(?:\uD83C\uDF0F)|(?:\uD83C\uDF10)|(?:\uD83D\uDDE3)|(?:\uD83D\uDCDD)|(?:\uD83D\uDCAC))((?:[\0-\t\x0B-\xA8\xAA-\xAD\xAF-\u203B\u203D-\u2048\u204A-\u2121\u2123-\u2138\u213A-\u2193\u219A-\u21A8\u21AB-\u2319\u231C-\u2327\u2329-\u23CE\u23D0-\u23E8\u23F4-\u23F7\u23FB-\u24C1\u24C3-\u25A9\u25AC-\u25B5\u25B7-\u25BF\u25C1-\u25FA\u25FF\u2605-\u260D\u260F\u2610\u2612\u2613\u2616\u2617\u2619-\u261C\u261E\u261F\u2621\u2624\u2625\u2627-\u2629\u262B-\u262D\u2630-\u2637\u263B-\u263F\u2641\u2643-\u2647\u2654-\u265E\u2661\u2662\u2664\u2667\u2669-\u267A\u267C\u267D\u2680-\u2691\u2698\u269A\u269D-\u269F\u26A2-\u26A6\u26A8\u26A9\u26AC-\u26AF\u26B2-\u26BC\u26BF-\u26C3\u26C6\u26C7\u26C9-\u26CD\u26D0\u26D2\u26D5-\u26E8\u26EB-\u26EF\u26F6\u26FB\u26FC\u26FE-\u2701\u2703\u2704\u2706\u2707\u270E\u2710\u2711\u2713\u2715\u2717-\u271C\u271E-\u2720\u2722-\u2727\u2729-\u2732\u2735-\u2743\u2745\u2746\u2748-\u274B\u274D\u274F-\u2752\u2756\u2758-\u2762\u2765-\u2794\u2798-\u27A0\u27A2-\u27AF\u27B1-\u27BE\u27C0-\u2933\u2936-\u2B04\u2B08-\u2B1A\u2B1D-\u2B4F\u2B51-\u2B54\u2B56-\u302F\u3031-\u303C\u303E-\u3296\u3298\u329A-\uD7FF\uE000-\uFFFF]|[\uD800-\uD83B\uD840-\uDBFF][\uDC00-\uDFFF]|\uD83C[\uDC00-\uDC03\uDC05-\uDC2B\uDC30-\uDC93\uDCA0-\uDCAE\uDCB1-\uDCBF\uDCC1-\uDCCE\uDCD1-\uDCF5\uDD00-\uDD6F\uDD72-\uDD7D\uDD80-\uDD8D\uDD8F\uDD90\uDD9B-\uDDAE\uDDE6-\uDE00\uDE10-\uDE19\uDE1B-\uDE2E\uDE30\uDE31\uDE3B\uDE40-\uDE48\uDE60-\uDE65\uDF22\uDF23\uDF94\uDF95\uDF98\uDF9C\uDF9D\uDFF1\uDFF2\uDFF6\uDFFB-\uDFFF]|\uD83D[\uDCFE\uDD3E-\uDD48\uDD4F\uDD68-\uDD6E\uDD71\uDD72\uDD7B-\uDD86\uDD88\uDD89\uDD8E\uDD8F\uDD91-\uDD94\uDD97-\uDDA3\uDDA6\uDDA7\uDDA9-\uDDB0\uDDB3-\uDDBB\uDDBD-\uDDC1\uDDC5-\uDDD0\uDDD4-\uDDDB\uDDDF\uDDE0\uDDE2\uDDE4-\uDDE7\uDDE9-\uDDEE\uDDF0-\uDDF2\uDDF4-\uDDF9\uDE50-\uDE7F\uDEC6-\uDECA\uDED3\uDED4\uDEE6-\uDEE8\uDEEA\uDEF1\uDEF2\uDF00-\uDFDB\uDFF1-\uDFFF]|\uD83E[\uDC00-\uDC0B\uDC10-\uDC47\uDC50-\uDC59\uDC60-\uDC87\uDC90-\uDCAD\uDCB0-\uDCBB\uDCC0\uDCC1\uDCD0-\uDCD8\uDD00-\uDD0B\uDD3B\uDD46\uDE00-\uDE57\uDE60-\uDE6D\uDF00-\uDFFF]|\uD83F[\uDFFE\uDFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:[^\uD800-\uDBFF]|^)[\uDC00-\uDFFF])*(?:(?:\uD83C[\uDDE6-\uDDFF])+(?:[\0-\t\x0B-\xA8\xAA-\xAD\xAF-\u203B\u203D-\u2048\u204A-\u2121\u2123-\u2138\u213A-\u2193\u219A-\u21A8\u21AB-\u2319\u231C-\u2327\u2329-\u23CE\u23D0-\u23E8\u23F4-\u23F7\u23FB-\u24C1\u24C3-\u25A9\u25AC-\u25B5\u25B7-\u25BF\u25C1-\u25FA\u25FF\u2605-\u260D\u260F\u2610\u2612\u2613\u2616\u2617\u2619-\u261C\u261E\u261F\u2621\u2624\u2625\u2627-\u2629\u262B-\u262D\u2630-\u2637\u263B-\u263F\u2641\u2643-\u2647\u2654-\u265E\u2661\u2662\u2664\u2667\u2669-\u267A\u267C\u267D\u2680-\u2691\u2698\u269A\u269D-\u269F\u26A2-\u26A6\u26A8\u26A9\u26AC-\u26AF\u26B2-\u26BC\u26BF-\u26C3\u26C6\u26C7\u26C9-\u26CD\u26D0\u26D2\u26D5-\u26E8\u26EB-\u26EF\u26F6\u26FB\u26FC\u26FE-\u2701\u2703\u2704\u2706\u2707\u270E\u2710\u2711\u2713\u2715\u2717-\u271C\u271E-\u2720\u2722-\u2727\u2729-\u2732\u2735-\u2743\u2745\u2746\u2748-\u274B\u274D\u274F-\u2752\u2756\u2758-\u2762\u2765-\u2794\u2798-\u27A0\u27A2-\u27AF\u27B1-\u27BE\u27C0-\u2933\u2936-\u2B04\u2B08-\u2B1A\u2B1D-\u2B4F\u2B51-\u2B54\u2B56-\u302F\u3031-\u303C\u303E-\u3296\u3298\u329A-\uD7FF\uE000-\uFFFF]|[\uD800-\uD83B\uD840-\uDBFF][\uDC00-\uDFFF]|\uD83C[\uDC00-\uDC03\uDC05-\uDC2B\uDC30-\uDC93\uDCA0-\uDCAE\uDCB1-\uDCBF\uDCC1-\uDCCE\uDCD1-\uDCF5\uDD00-\uDD6F\uDD72-\uDD7D\uDD80-\uDD8D\uDD8F\uDD90\uDD9B-\uDDAE\uDDE6-\uDE00\uDE10-\uDE19\uDE1B-\uDE2E\uDE30\uDE31\uDE3B\uDE40-\uDE48\uDE60-\uDE65\uDF22\uDF23\uDF94\uDF95\uDF98\uDF9C\uDF9D\uDFF1\uDFF2\uDFF6\uDFFB-\uDFFF]|\uD83D[\uDCFE\uDD3E-\uDD48\uDD4F\uDD68-\uDD6E\uDD71\uDD72\uDD7B-\uDD86\uDD88\uDD89\uDD8E\uDD8F\uDD91-\uDD94\uDD97-\uDDA3\uDDA6\uDDA7\uDDA9-\uDDB0\uDDB3-\uDDBB\uDDBD-\uDDC1\uDDC5-\uDDD0\uDDD4-\uDDDB\uDDDF\uDDE0\uDDE2\uDDE4-\uDDE7\uDDE9-\uDDEE\uDDF0-\uDDF2\uDDF4-\uDDF9\uDE50-\uDE7F\uDEC6-\uDECA\uDED3\uDED4\uDEE6-\uDEE8\uDEEA\uDEF1\uDEF2\uDF00-\uDFDB\uDFF1-\uDFFF]|\uD83E[\uDC00-\uDC0B\uDC10-\uDC47\uDC50-\uDC59\uDC60-\uDC87\uDC90-\uDCAD\uDCB0-\uDCBB\uDCC0\uDCC1\uDCD0-\uDCD8\uDD00-\uDD0B\uDD3B\uDD46\uDE00-\uDE57\uDE60-\uDE6D\uDF00-\uDFFF]|\uD83F[\uDFFE\uDFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:[^\uD800-\uDBFF]|^)[\uDC00-\uDFFF])*)*)/g;
+  var NAPISY_PL = /napis(?:y|ami|ów)?[ ._\-:]*(?:pl|pol|polskie)(?![a-z])|(?:^|[^a-z])(?:pl|pol|polish)[ ._-]?sub(?:s|bed|titles)?(?![a-z])|(?:^|[^a-z])sub(?:s|bed|titles)?[ ._\-:]*(?:pl|pol|polish)(?![a-z])|polskie napisy/gi;
+  function jezyki(s) {
+    var audio = false;
+    var napisy = false;
+    var t2 = [s.name, s.title || s.description, s.behaviorHints && s.behaviorHints.filename].filter(Boolean).join("\n").replace(SEKCJA, function (c, znak, lista2) {
+      if (PO_POLSKU.test(lista2)) {
+        if (/(?:\uD83D\uDCDD)|(?:\uD83D\uDCAC)/.test(znak)) napisy = true;else audio = true;
+      }
+      return "\n";
+    }).replace(NAPISY_PL, function () {
+      napisy = true;
+      return " ";
+    });
+    if (/le[k\u212A]tor|pl[ \x2D\._]?dub|dub(?:bing|bed)?[ \x2D\._]*pl(?![a-z\u017F\u212A])|poli[s\u017F]h|(?:\uD83C\uDDF5)(?:\uD83C\uDDF1)/i.test(t2) || /(^|[^A-Za-z0-9])(PL|POL)(?![A-Za-z0-9])/.test(t2)) audio = true;
+    return {
+      audio: audio,
+      napisy: napisy
+    };
+  }
+  function klucz(s, o) {
+    var t2 = [s.name, s.title || s.description, s.behaviorHints && s.behaviorHints.filename].filter(Boolean).join(" ");
+    var j = jezyki(s);
+    var dv = /dolby.?vision|\bdovi\b|\bdv\b/i.test(t2);
+    var hdr = /hdr/i.test(t2);
+    var zle = /\b(cam|hdcam|telesync|hdts|telecine)\b/i.test(t2);
+    return [o.gotowe ? 0 : 1, o.paczka ? 1 : 0, zle ? 1 : 0, -o.jakosc, dv && !hdr ? 1 : 0,
+    // telewizor Samsunga nie zna Dolby Vision; bez zapasowego HDR kolory są przekłamane
+    j.audio ? 0 : 1, j.napisy ? 0 : 1, o.limit && o.mbps > o.limit ? 1 : 0,
+    // za ciężkie na ten internet
+    hdr ? 0 : 1, -(o.mbps || 0), o.dodatek, o.nr];
+  }
+  function porownaj(a, b) {
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+    return 0;
+  }
 
   // src/js/lektor/serwer51.js
   var GLOS = "http://127.0.0.1:8098";
@@ -16797,7 +16834,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       tizen: _typeof(window.tizen)
     };
   }
-  function klucz() {
+  function klucz2() {
     return pytaj(GLOS + "/klucz", void 0, 4e3).then(function (x) {
       if (!/^[0-9a-f]{32}$/i.test(x.tmdb || "")) return;
       saveSettings({
@@ -16836,7 +16873,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       return !document.hidden && sprawdz();
     }, 1e4);
     setInterval(function () {
-      return !document.hidden && klucz();
+      return !document.hidden && klucz2();
     }, 5e3);
     setInterval(function () {
       return !document.hidden && szukaj();
@@ -20739,7 +20776,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       "data-group": ""
     });
     var el = h("div.p-obsada", null, [info2, rzad]);
-    var klucz2 = null,
+    var klucz3 = null,
       dane = null,
       zegar = null,
       karta = null,
@@ -20787,11 +20824,11 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         if (!zywy || !o.video.paused || o.video.ended) return;
         var ep = o.odcinek(),
           k = o.meta.id + (ep ? ":" + ep.season + ":" + ep.episode : "");
-        if (k === klucz2) return pokaz();
-        klucz2 = k;
+        if (k === klucz3) return pokaz();
+        klucz3 = k;
         dane = null;
         obsada(o.meta.id, ep).then(function (d) {
-          if (!zywy || klucz2 !== k) return;
+          if (!zywy || klucz3 !== k) return;
           o.log({
             obsada: d ? d.osoby.length : "brak w bazie"
           });
@@ -20800,7 +20837,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           rysuj(d);
           pokaz();
         }).catch(function (e) {
-          if (klucz2 === k) klucz2 = null;
+          if (klucz3 === k) klucz3 = null;
           o.log({
             obsada: "błąd",
             opis: String(e && e.message || e).replace(/api_key=[^&\s]*/g, "api_key=…").slice(0, 120)
@@ -32374,10 +32411,12 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
   function qualityOf(s) {
     var text = (s.name || "") + " " + (s.title || s.description || "") + " " + (s.behaviorHints && s.behaviorHints.filename || "");
-    if (/2160p|\\b4k\\b|\\buhd\\b/i.test(text)) return "4k";
-    if (/1080p|\\bfhd\\b|full.?hd/i.test(text)) return "1080";
-    if (/720p|\\bhd\\b/i.test(text)) return "720";
-    if (/480p|576p|360p|\\bsd\\b/i.test(text)) return "480";
+    if (/2160p/i.test(text)) return "4k";
+    if (/1080[pi]/i.test(text)) return "1080";
+    if (/720p/i.test(text)) return "720";
+    if (/480p|576p|360p/i.test(text)) return "480";
+    if (/\b4k\b|\buhd\b/i.test(text)) return "4k";
+    if (/\bfhd\b|full.?hd/i.test(text)) return "1080";
     return "";
   }
   function isArabicDub(s) {
@@ -33143,6 +33182,15 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       });else if (/\bmulti\b/i.test(text)) add2("lang", {
         t: "Multi"
       });
+      var jez = jezyki(s);
+      if (jez.audio) add2("lang", {
+        t: /lektor/i.test(text) ? "Lektor PL" : /dub/i.test(text) ? "Dubbing PL" : "Polski dźwięk",
+        pl: true
+      });
+      if (jez.napisy) add2("lang", {
+        t: "Napisy PL",
+        pl: true
+      });
       var sz = streamSize(s);
       if (sz) {
         var mb = sz.gb * 1024;
@@ -33228,6 +33276,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           done: false
         };
       });
+      var wspolna = h("div.stream-group");
+      list5.appendChild(wspolna);
       groups.forEach(function (g) {
         return list5.appendChild(g.czeka = h("div.stream-group"));
       });
@@ -33243,14 +33293,43 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       var smartActive = !!smart;
       var smartTimer = smartActive ? setTimeout(function () {
         return decideSmart(true);
-      }, SMART_WAIT_MS) : null;
+      }, sortBy === "default" ? 6e3 : SMART_WAIT_MS) : null;
       function stopSmart() {
         smartActive = false;
         clearTimeout(smartTimer);
       }
       var preferArabic = settings().preferArabicDub === true;
+      var kluczZrodla = function kluczZrodla(s, gi, si) {
+        return klucz(s, {
+          gotowe: !niegotowe(s) && isPlayableType(s) && (!needsServer(s) || serverOk),
+          paczka: isPack(s),
+          jakosc: qualRank(qualityOf(s)),
+          mbps: streamMbps(s),
+          limit: netLimitMbps(),
+          dodatek: gi,
+          nr: si
+        });
+      };
       function smartCandidates() {
         var out = [];
+        if (sortBy === "default") {
+          var zmierzone = +settings().lastSpeedMbps || 0;
+          groups.forEach(function (g, gi) {
+            return (g.streams || []).forEach(function (s, si) {
+              if (!isPlayableType(s) || needsServer(s) && !serverOk) return;
+              var pasuje = qual === "all" || (qual === "fit" ? fitsConnection(s) : qualityOf(s) === qual);
+              out.push({
+                s: s,
+                k: [pasuje ? 0 : 1, preferArabic && !isArabicDub(s) ? 1 : 0, zmierzone && streamMbps(s) > zmierzone ? 1 : 0].concat(kluczZrodla(s, gi, si))
+              });
+            });
+          });
+          return out.sort(function (x, y) {
+            return porownaj(x.k, y.k);
+          }).map(function (x) {
+            return x.s;
+          });
+        }
         groups.forEach(function (g, gi) {
           (g.streams || []).forEach(function (s, si) {
             if (!isPlayableType(s)) return;
@@ -33286,9 +33365,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           return addonRank(g.addon) === 0 && !g.done;
         });
         var best2 = list6[0];
-        var clean = best2 && !niegotowe(best2) && !needsServer(best2) && !streamBadges(best2).some(function (b) {
+        var clean = best2 && !niegotowe(best2) && !needsServer(best2) && (sortBy === "default" ? qualityOf(best2) === "4k" && jezyki(best2).audio && !isPack(best2) : !streamBadges(best2).some(function (b) {
           return b.warn;
-        });
+        }));
         if (!best2) {
           if (pendingCount <= 0 || timedOut) {
             stopSmart();
@@ -33338,7 +33417,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           "480": "480p"
         }[qual] || t("Qualidade")) + " ▾";
         sortBtn.textContent = ({
-          default: t("Ordenar"),
+          default: "Polecane",
+          addon: t("Ordenar"),
           light: t("Mais leve"),
           quality: t("Maior qualidade"),
           size: t("Menor tamanho"),
@@ -33381,8 +33461,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         return q2 === "4k" ? 4 : q2 === "1080" ? 3 : q2 === "720" ? 2 : q2 === "480" ? 1 : 0;
       }
       function sortStreamsList(arr) {
-        if (sortBy === "default" && qual !== "fit") return arr;
-        var mode2 = sortBy === "default" && qual === "fit" ? "fit" : sortBy;
+        if (sortBy === "addon" && qual !== "fit") return arr;
+        var mode2 = sortBy === "addon" && qual === "fit" ? "fit" : sortBy;
         return arr.map(function (s, i) {
           return {
             s: s,
@@ -33403,16 +33483,43 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           return x.s;
         });
       }
+      function wstawDoWspolnej(g) {
+        (g.wpisy || []).forEach(function (x) {
+          return x.parentNode && x.parentNode.removeChild(x);
+        });
+        var gi = groups.indexOf(g);
+        var cur = current2();
+        var stoi = cur && cur !== autoFocused && wspolna.contains(cur) ? cur : null;
+        var bylo = stoi ? stoi.offsetTop : 0;
+        g.wpisy = (g.streams || []).map(function (s, si) {
+          return nowyWpis(g, s, kluczZrodla(s, gi, si));
+        });
+        g.wpisy.sort(function (a, b) {
+          return porownaj(a.__k, b.__k);
+        });
+        var przed = wspolna.firstChild;
+        g.wpisy.forEach(function (x) {
+          while (przed && porownaj(przed.__k, x.__k) <= 0) przed = przed.nextSibling;
+          wspolna.insertBefore(x, przed);
+        });
+        if (stoi) list5.scrollTop += stoi.offsetTop - bylo;
+      }
+      function nowyWpis(g, s, k) {
+        var item2 = streamItem(s, video, serverOk, all3, stopSmart);
+        item2.__q = qualityOf(s);
+        item2.__fit = fitsConnection(s);
+        item2.__k = k;
+        item2.__g = g;
+        if (!qualityShown(item2)) item2.style.display = "none";
+        return item2;
+      }
       function renderGroupStreams(g) {
         clear(g.el);
         clear(g.czeka);
+        if (sortBy === "default") return wstawDoWspolnej(g);
         var sorted = sortStreamsList(g.streams || []);
         sorted.forEach(function (s) {
-          var item2 = streamItem(s, video, serverOk, all3, stopSmart);
-          item2.__q = qualityOf(s);
-          item2.__fit = fitsConnection(s);
-          if (!qualityShown(item2)) item2.style.display = "none";
-          (niegotowe(s) ? g.czeka : g.el).appendChild(item2);
+          (niegotowe(s) ? g.czeka : g.el).appendChild(nowyWpis(g, s, null));
         });
       }
       function firstVisibleItem() {
@@ -33421,6 +33528,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         return null;
       }
       function qualityShown(el2) {
+        if (filter3 !== "all" && el2.__g.addon.transportUrl !== filter3) return false;
         if (qual === "fit") return !!el2.__fit;
         return qual === "all" || el2.__q === qual;
       }
@@ -33432,6 +33540,10 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       function sortMenu() {
         var S = [{
           id: "default",
+          label: "Polecane",
+          sub: "Najlepsza jakość, potem polski lektor, potem polskie napisy"
+        }, {
+          id: "addon",
           label: t("Padrão (ordem do addon)")
         }, {
           id: "light",
@@ -33463,6 +33575,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             saveSettings({
               sourceSort: v
             });
+            clear(wspolna);
             groups.forEach(function (g) {
               return g.done && renderGroupStreams(g);
             });
@@ -33635,7 +33748,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         return !b.hide;
       }).forEach(function (b) {
         return tags.push(h("span.s-tag", {
-          cls: b.warn ? "warn" : "",
+          cls: b.warn ? "warn" : b.pl ? "ok" : "",
           text: b.t
         }));
       });
@@ -39165,7 +39278,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2027-01-01T18:21:23.130Z";
+  var BUILD = "2027-01-01T19:03:38.913Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {
