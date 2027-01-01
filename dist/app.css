@@ -216,6 +216,37 @@ body.oled .details-shade { background: linear-gradient(to right, #000 25%, rgba(
 .p-skip .bar { position: absolute; left: 30px; right: 30px; bottom: 8px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.25); overflow: hidden; }
 .p-skip .bar i { display: block; height: 4px; background: #ffffff; }
 
+/* ---------- Ekran pauzy: aktorzy ---------- */
+.p-obsada { position: absolute; left: 0; right: 0; bottom: 226px; padding: 0 96px; display: none; }
+.player.obsada-on .p-obsada { display: block; }
+.player.obsada-on .p-overlay { background: -webkit-linear-gradient(bottom, rgba(0,0,0,0.9) 20%, rgba(0,0,0,0.72) 50%, rgba(0,0,0,0) 72%); background: linear-gradient(to top, rgba(0,0,0,0.9) 20%, rgba(0,0,0,0.72) 50%, rgba(0,0,0,0) 72%); }
+.player.obsada-on.controls-on .subs { -webkit-transform: translateY(-500px); transform: translateY(-500px); }
+.player.obsada-on.controls-on .p-skip, .player.obsada-on.controls-on .p-undo-skip { bottom: 580px; }
+.ob-info { font-size: 24px; font-weight: 600; color: rgba(255,255,255,0.88); margin-bottom: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-rzad { white-space: nowrap; overflow: hidden; margin: 0 -12px; padding: 8px 12px 0; height: 262px; }
+.p-obsada .ob-rzad .cast { width: 168px; margin-right: 12px; }
+.p-obsada .ob-rzad .ph { width: 120px; height: 120px; border-radius: 60px; }
+.p-obsada .ph, .p-osoba .ph { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; text-align: center; font-size: 30px; font-weight: 700; color: rgba(255,255,255,0.6); background: #2a2f3d; overflow: hidden; }
+.p-osoba .ph img { width: 100%; height: 100%; object-fit: cover; }
+.p-obsada .ob-rzad .nm { font-size: 20px; max-height: 48px; }
+.p-obsada .ob-rzad .ch { font-size: 18px; line-height: 1.2; max-height: 22px; white-space: nowrap; text-overflow: ellipsis; color: rgba(255,255,255,0.7); margin-top: 2px; }
+.p-obsada .ob-rzad .wi { font-size: 18px; font-weight: 600; line-height: 1.2; color: #9fc0ff; margin-top: 2px; }
+.p-osoba { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 40; background: #0a0c12; padding: 56px 96px 0; }
+.ok-gora { display: -webkit-flex; display: flex; height: 440px; }
+.ok-gora > .ph { width: 280px; height: 420px; border-radius: 18px; margin-right: 48px; -webkit-flex-shrink: 0; flex-shrink: 0; font-size: 72px; }
+.ok-dane { -webkit-flex: 1; flex: 1; min-width: 0; }
+.ok-tresc { font-size: 24px; color: rgba(255,255,255,0.8); }
+.ok-tresc .person-facts { font-size: 24px; line-height: 1.5; margin-top: 14px; color: rgba(255,255,255,0.9); }
+.ok-tresc .person-bio { -webkit-line-clamp: 4; margin-top: 14px; font-size: 22px; line-height: 1.45; }
+.ok-filmy { display: none; white-space: nowrap; overflow: hidden; margin: 22px -12px 0; padding: 8px 12px 0; height: 342px; }
+.ok-filmy.sa { display: block; }
+.ok-film { display: inline-block; vertical-align: top; width: 160px; margin-right: 22px; white-space: normal; }
+.ok-film .ph { width: 160px; height: 240px; border-radius: 12px; font-size: 18px; }
+.ok-film.focused .ph { box-shadow: 0 0 0 5px #e6e8ee; }
+.ok-film .nm { margin-top: 10px; font-size: 19px; font-weight: 600; line-height: 1.2; max-height: 46px; overflow: hidden; }
+.ok-film .ch { font-size: 18px; color: rgba(255,255,255,0.7); }
+.ok-opis { height: 32px; margin: 10px 0 16px; font-size: 24px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* ---------- Modal / menus ---------- */
 .modal { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 350; }
 .modal-box { position: absolute; right: 96px; bottom: 120px; width: 640px; max-height: 820px; background: #1b1728; border-radius: 22px; padding: 32px 0 20px; border: 2px solid rgba(255,255,255,0.08); }

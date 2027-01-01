@@ -131,6 +131,41 @@ export function localized(meta) {
   });
 }
 
+// Ekran pauzy: rok, gatunki, twórcy i obsada filmu albo odcinka (z gościnnymi rolami).
+export function obsada(id, ep) {
+  return tmdbFind(imdbOf(id)).then((f) => {
+    if (!f) return null;
+    const jezyk = { language: apiLang() };
+    const odc = f.type === 'tv' && ep && ep.season != null && ep.episode != null ? tmdb('tv/' + f.id + '/season/' + ep.season + '/episode/' + ep.episode, Object.assign({ append_to_response: 'credits' }, jezyk)).catch(() => null) : Promise.resolve(null);
+    return Promise.all([tmdb(f.type + '/' + f.id, Object.assign({ append_to_response: 'credits' }, jezyk)), odc]).then((r) => {
+      const d = r[0], o = r[1], serial = f.type === 'tv', c = d.credits || {}, oc = (o && o.credits) || {};
+      const jest = {};
+      const glowni = oc.cast && oc.cast.length ? oc.cast : c.cast || [];
+      const osoby = glowni.slice(0, 14).concat((oc.guest_stars || (o && o.guest_stars) || []).slice(0, 12)).filter((a) => a && a.id && !jest[a.id] && (jest[a.id] = 1));
+      const od = String((serial ? d.first_air_date : d.release_date) || '').slice(0, 4), do_ = serial && d.status && /^(Ended|Canceled)$/.test(d.status) ? String(d.last_air_date || '').slice(0, 4) : '';
+      const nadany = o && o.air_date ? o.air_date.slice(0, 4) : '';
+      return {
+        tmdb: f.id,
+        serial,
+        premiera: (serial ? (o && o.air_date) || d.first_air_date : d.release_date) || '',
+        lata: !od ? '' : !serial ? od : (do_ && do_ !== od ? od + '–' + do_ : do_ ? od : 'od ' + od) + (nadany ? ' (ten odcinek: ' + nadany + ')' : ''),
+        gatunki: (d.genres || []).map((g) => g.name).filter(Boolean),
+        tworcy: (serial ? d.created_by || [] : (c.crew || []).filter((x) => x.job === 'Director')).map((x) => x.name),
+        osoby: osoby.map((a) => ({ id: a.id, name: a.name, character: String(a.character || '').replace(/\s*\(voice\)/gi, ' (głos)').trim(), photo: a.profile_path ? TMDB_IMG + 'w185' + a.profile_path : null })),
+      };
+    });
+  });
+}
+// Same daty urodzin i śmierci. Osobna mała pamięć, żeby 26 osób nie wypchnęło wspólnej (60 wpisów).
+const osoby = {};
+export function osobaKrotko(id) {
+  if (!osoby[id]) {
+    osoby[id] = getJSON(TMDB + 'person/' + id + '?api_key=' + encodeURIComponent(tmdbKey()), { quiet: true }).then((p) => ({ ur: p.birthday || '', zm: p.deathday || '' }));
+    osoby[id].catch(() => delete osoby[id]);
+  }
+  return osoby[id];
+}
+
 // Actor profile: photo, dates, birthplace, biography in the app's language (English when TMDB
 // has none in Arabic) and their films and series, most popular first.
 export function person(id) {
@@ -148,7 +183,7 @@ export function person(id) {
           const key = c.media_type + c.id;
           if (!c.poster_path || seen[key] || (c.media_type !== 'movie' && c.media_type !== 'tv')) return false;
           // Talk shows and award ceremonies where the actor appears as themselves aren't their work.
-          if (c.media_type === 'tv' && /^(Self|Himself|Herself|Host)\\b/i.test(c.character || '')) return false;
+          if (c.media_type === 'tv' && /^(Self|Himself|Herself|Host)\b/i.test(c.character || '')) return false;
           seen[key] = true;
           return true;
         })
@@ -160,6 +195,8 @@ export function person(id) {
           poster: TMDB_IMG + 'w342' + c.poster_path,
           year: String(c.release_date || c.first_air_date || '').slice(0, 4),
           role: c.character || c.job || '',
+          glosy: c.vote_count || 0,
+          odcinki: c.episode_count || 0,
         }));
       return {
         name: p.name,

@@ -1245,13 +1245,13 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       var isCallable = require_is_callable();
       var replacement = /#|\.prototype\./;
       var isForced = function isForced(feature, detection) {
-        var value = data[normalize3(feature)];
+        var value = data2[normalize3(feature)];
         return value === POLYFILL ? true : value === NATIVE ? false : isCallable(detection) ? fails(detection) : !!detection;
       };
       var normalize3 = isForced.normalize = function (string) {
         return String(string).replace(replacement, ".").toLowerCase();
       };
-      var data = isForced.data = {};
+      var data2 = isForced.data = {};
       var NATIVE = isForced.NATIVE = "N";
       var POLYFILL = isForced.POLYFILL = "P";
       module.exports = isForced;
@@ -1974,7 +1974,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         var nativeIterator = IterablePrototype[ITERATOR] || IterablePrototype["@@iterator"] || DEFAULT && IterablePrototype[DEFAULT];
         var defaultIterator = !BUGGY_SAFARI_ITERATORS && nativeIterator || getIterationMethod(DEFAULT);
         var anyNativeIterator = NAME === "Array" ? IterablePrototype.entries || nativeIterator : nativeIterator;
-        var CurrentIteratorPrototype, methods, KEY7;
+        var CurrentIteratorPrototype, methods, KEY8;
         if (anyNativeIterator) {
           CurrentIteratorPrototype = getPrototypeOf(anyNativeIterator.call(new Iterable()));
           if (CurrentIteratorPrototype !== Object.prototype && CurrentIteratorPrototype.next) {
@@ -2005,9 +2005,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             keys: IS_SET ? defaultIterator : getIterationMethod(KEYS),
             entries: getIterationMethod(ENTRIES)
           };
-          if (FORCED) for (KEY7 in methods) {
-            if (BUGGY_SAFARI_ITERATORS || INCORRECT_VALUES_NAME || !(KEY7 in IterablePrototype)) {
-              defineBuiltIn(IterablePrototype, KEY7, methods[KEY7]);
+          if (FORCED) for (KEY8 in methods) {
+            if (BUGGY_SAFARI_ITERATORS || INCORRECT_VALUES_NAME || !(KEY8 in IterablePrototype)) {
+              defineBuiltIn(IterablePrototype, KEY8, methods[KEY8]);
             }
           } else $({
             target: NAME,
@@ -3283,8 +3283,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             }
           };
           var setupTypeInfo = function setupTypeInfo(test, maskPattern) {
-            var data = _errorCorrectionLevel << 3 | maskPattern;
-            var bits = QRUtil.getBCHTypeInfo(data);
+            var data2 = _errorCorrectionLevel << 3 | maskPattern;
+            var bits = QRUtil.getBCHTypeInfo(data2);
             for (var i = 0; i < 15; i += 1) {
               var mod = !test && (bits >> i & 1) == 1;
               if (i < 6) {
@@ -3307,7 +3307,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             }
             _modules[_moduleCount - 8][8] = !test;
           };
-          var mapData = function mapData(data, maskPattern) {
+          var mapData = function mapData(data2, maskPattern) {
             var inc = -1;
             var row3 = _moduleCount - 1;
             var bitIndex = 7;
@@ -3319,8 +3319,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
                 for (var c = 0; c < 2; c += 1) {
                   if (_modules[row3][col - c] == null) {
                     var dark = false;
-                    if (byteIndex < data.length) {
-                      dark = (data[byteIndex] >>> bitIndex & 1) == 1;
+                    if (byteIndex < data2.length) {
+                      dark = (data2[byteIndex] >>> bitIndex & 1) == 1;
                     }
                     var mask = maskFunc(row3, col - c);
                     if (mask) {
@@ -3372,12 +3372,12 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             for (var i = 0; i < rsBlocks.length; i += 1) {
               totalCodeCount += rsBlocks[i].totalCount;
             }
-            var data = new Array(totalCodeCount);
+            var data2 = new Array(totalCodeCount);
             var index2 = 0;
             for (var i = 0; i < maxDcCount; i += 1) {
               for (var r = 0; r < rsBlocks.length; r += 1) {
                 if (i < dcdata[r].length) {
-                  data[index2] = dcdata[r][i];
+                  data2[index2] = dcdata[r][i];
                   index2 += 1;
                 }
               }
@@ -3385,21 +3385,21 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             for (var i = 0; i < maxEcCount; i += 1) {
               for (var r = 0; r < rsBlocks.length; r += 1) {
                 if (i < ecdata[r].length) {
-                  data[index2] = ecdata[r][i];
+                  data2[index2] = ecdata[r][i];
                   index2 += 1;
                 }
               }
             }
-            return data;
+            return data2;
           };
           var createData = function createData(typeNumber2, errorCorrectionLevel2, dataList) {
             var rsBlocks = QRRSBlock.getRSBlocks(typeNumber2, errorCorrectionLevel2);
             var buffer2 = qrBitBuffer();
             for (var i = 0; i < dataList.length; i += 1) {
-              var data = dataList[i];
-              buffer2.put(data.getMode(), 4);
-              buffer2.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber2));
-              data.write(buffer2);
+              var data2 = dataList[i];
+              buffer2.put(data2.getMode(), 4);
+              buffer2.put(data2.getLength(), QRUtil.getLengthInBits(data2.getMode(), typeNumber2));
+              data2.write(buffer2);
             }
             var totalDataCount = 0;
             for (var i = 0; i < rsBlocks.length; i += 1) {
@@ -3426,21 +3426,21 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             }
             return createBytes(buffer2, rsBlocks);
           };
-          _this.addData = function (data, mode) {
+          _this.addData = function (data2, mode) {
             mode = mode || "Byte";
             var newData = null;
             switch (mode) {
               case "Numeric":
-                newData = qrNumber(data);
+                newData = qrNumber(data2);
                 break;
               case "Alphanumeric":
-                newData = qrAlphaNum(data);
+                newData = qrAlphaNum(data2);
                 break;
               case "Byte":
-                newData = qr8BitByte(data);
+                newData = qr8BitByte(data2);
                 break;
               case "Kanji":
-                newData = qrKanji(data);
+                newData = qrKanji(data2);
                 break;
               default:
                 throw "mode:" + mode;
@@ -3464,10 +3464,10 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
                 var rsBlocks = QRRSBlock.getRSBlocks(typeNumber2, _errorCorrectionLevel);
                 var buffer2 = qrBitBuffer();
                 for (var i = 0; i < _dataList.length; i++) {
-                  var data = _dataList[i];
-                  buffer2.put(data.getMode(), 4);
-                  buffer2.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber2));
-                  data.write(buffer2);
+                  var data2 = _dataList[i];
+                  buffer2.put(data2.getMode(), 4);
+                  buffer2.put(data2.getLength(), QRUtil.getLengthInBits(data2.getMode(), typeNumber2));
+                  data2.write(buffer2);
                 }
                 var totalDataCount = 0;
                 for (var i = 0; i < rsBlocks.length; i++) {
@@ -3800,27 +3800,27 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           var G18 = 1 << 12 | 1 << 11 | 1 << 10 | 1 << 9 | 1 << 8 | 1 << 5 | 1 << 2 | 1 << 0;
           var G15_MASK = 1 << 14 | 1 << 12 | 1 << 10 | 1 << 4 | 1 << 1;
           var _this = {};
-          var getBCHDigit = function getBCHDigit(data) {
+          var getBCHDigit = function getBCHDigit(data2) {
             var digit = 0;
-            while (data != 0) {
+            while (data2 != 0) {
               digit += 1;
-              data >>>= 1;
+              data2 >>>= 1;
             }
             return digit;
           };
-          _this.getBCHTypeInfo = function (data) {
-            var d = data << 10;
+          _this.getBCHTypeInfo = function (data2) {
+            var d = data2 << 10;
             while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
               d ^= G15 << getBCHDigit(d) - getBCHDigit(G15);
             }
-            return (data << 10 | d) ^ G15_MASK;
+            return (data2 << 10 | d) ^ G15_MASK;
           };
-          _this.getBCHTypeNumber = function (data) {
-            var d = data << 12;
+          _this.getBCHTypeNumber = function (data2) {
+            var d = data2 << 12;
             while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
               d ^= G18 << getBCHDigit(d) - getBCHDigit(G18);
             }
-            return data << 12 | d;
+            return data2 << 12 | d;
           };
           _this.getPatternPosition = function (typeNumber) {
             return PATTERN_POSITION_TABLE[typeNumber - 1];
@@ -4218,9 +4218,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           };
           return _this;
         };
-        var qrNumber = function qrNumber(data) {
+        var qrNumber = function qrNumber(data2) {
           var _mode = QRMode.MODE_NUMBER;
-          var _data = data;
+          var _data = data2;
           var _this = {};
           _this.getMode = function () {
             return _mode;
@@ -4229,17 +4229,17 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             return _data.length;
           };
           _this.write = function (buffer2) {
-            var data2 = _data;
+            var data3 = _data;
             var i = 0;
-            while (i + 2 < data2.length) {
-              buffer2.put(strToNum(data2.substring(i, i + 3)), 10);
+            while (i + 2 < data3.length) {
+              buffer2.put(strToNum(data3.substring(i, i + 3)), 10);
               i += 3;
             }
-            if (i < data2.length) {
-              if (data2.length - i == 1) {
-                buffer2.put(strToNum(data2.substring(i, i + 1)), 4);
-              } else if (data2.length - i == 2) {
-                buffer2.put(strToNum(data2.substring(i, i + 2)), 7);
+            if (i < data3.length) {
+              if (data3.length - i == 1) {
+                buffer2.put(strToNum(data3.substring(i, i + 1)), 4);
+              } else if (data3.length - i == 2) {
+                buffer2.put(strToNum(data3.substring(i, i + 2)), 7);
               }
             }
           };
@@ -4258,9 +4258,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           };
           return _this;
         };
-        var qrAlphaNum = function qrAlphaNum(data) {
+        var qrAlphaNum = function qrAlphaNum(data2) {
           var _mode = QRMode.MODE_ALPHA_NUM;
-          var _data = data;
+          var _data = data2;
           var _this = {};
           _this.getMode = function () {
             return _mode;
@@ -4311,10 +4311,10 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           };
           return _this;
         };
-        var qr8BitByte = function qr8BitByte(data) {
+        var qr8BitByte = function qr8BitByte(data2) {
           var _mode = QRMode.MODE_8BIT_BYTE;
-          var _data = data;
-          var _bytes = qrcode3.stringToBytes(data);
+          var _data = data2;
+          var _bytes = qrcode3.stringToBytes(data2);
           var _this = {};
           _this.getMode = function () {
             return _mode;
@@ -4329,9 +4329,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           };
           return _this;
         };
-        var qrKanji = function qrKanji(data) {
+        var qrKanji = function qrKanji(data2) {
           var _mode = QRMode.MODE_KANJI;
-          var _data = data;
+          var _data = data2;
           var stringToBytes = qrcode3.stringToBytesFuncs["SJIS"];
           if (!stringToBytes) {
             throw "sjis not supported.";
@@ -4342,7 +4342,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
               throw "sjis not supported.";
             }
           }("友", 38726);
-          var _bytes = stringToBytes(data);
+          var _bytes = stringToBytes(data2);
           var _this = {};
           _this.getMode = function () {
             return _mode;
@@ -4351,10 +4351,10 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             return ~~(_bytes.length / 2);
           };
           _this.write = function (buffer2) {
-            var data2 = _bytes;
+            var data3 = _bytes;
             var i = 0;
-            while (i + 1 < data2.length) {
-              var c = (255 & data2[i]) << 8 | 255 & data2[i + 1];
+            while (i + 1 < data3.length) {
+              var c = (255 & data3[i]) << 8 | 255 & data3[i + 1];
               if (33088 <= c && c <= 40956) {
                 c -= 33088;
               } else if (57408 <= c && c <= 60351) {
@@ -4366,7 +4366,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
               buffer2.put(c, 13);
               i += 2;
             }
-            if (i < data2.length) {
+            if (i < data3.length) {
               throw "illegal char at " + (i + 1);
             }
           };
@@ -4553,18 +4553,18 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             var _bitLength = 0;
             var _bitBuffer = 0;
             var _this2 = {};
-            _this2.write = function (data, length) {
-              if (data >>> length != 0) {
+            _this2.write = function (data2, length) {
+              if (data2 >>> length != 0) {
                 throw "length over";
               }
               while (_bitLength + length >= 8) {
-                _out.writeByte(255 & (data << _bitLength | _bitBuffer));
+                _out.writeByte(255 & (data2 << _bitLength | _bitBuffer));
                 length -= 8 - _bitLength;
-                data >>>= 8 - _bitLength;
+                data2 >>>= 8 - _bitLength;
                 _bitBuffer = 0;
                 _bitLength = 0;
               }
-              _bitBuffer = data << _bitLength | _bitBuffer;
+              _bitBuffer = data2 << _bitLength | _bitBuffer;
               _bitLength = _bitLength + length;
             };
             _this2.flush = function () {
@@ -4738,12 +4738,12 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     });
   }
   function collect() {
-    var data = {};
+    var data2 = {};
     var n = 0;
     for (var i = 0; i < window.localStorage.length; i++) {
       var k = window.localStorage.key(i);
       if (!k || k.indexOf(PREFIX) !== 0 || SKIP.test(k)) continue;
-      data[k] = window.localStorage.getItem(k);
+      data2[k] = window.localStorage.getItem(k);
       n++;
     }
     return {
@@ -4751,7 +4751,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       v: 1,
       at: Date.now(),
       count: n,
-      data: data
+      data: data2
     };
   }
   function save() {
@@ -13009,11 +13009,11 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     x.onerror = function () {};
     x.send(JSON.stringify(state || null));
   }
-  function browse(data) {
+  function browse(data2) {
     var x = new XMLHttpRequest();
     x.open("POST", BASE2 + "/api/browse");
     x.onerror = function () {};
-    x.send(JSON.stringify(data));
+    x.send(JSON.stringify(data2));
   }
   var openHandler = null;
   function onOpen(fn) {
@@ -14070,6 +14070,75 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       });
     });
   }
+  function obsada(id, ep) {
+    return tmdbFind(imdbOf(id)).then(function (f) {
+      if (!f) return null;
+      var jezyk = {
+        language: apiLang()
+      };
+      var odc = f.type === "tv" && ep && ep.season != null && ep.episode != null ? tmdb("tv/" + f.id + "/season/" + ep.season + "/episode/" + ep.episode, Object.assign({
+        append_to_response: "credits"
+      }, jezyk)).catch(function () {
+        return null;
+      }) : Promise.resolve(null);
+      return Promise.all([tmdb(f.type + "/" + f.id, Object.assign({
+        append_to_response: "credits"
+      }, jezyk)), odc]).then(function (r) {
+        var d = r[0],
+          o = r[1],
+          serial = f.type === "tv",
+          c = d.credits || {},
+          oc = o && o.credits || {};
+        var jest = {};
+        var glowni = oc.cast && oc.cast.length ? oc.cast : c.cast || [];
+        var osoby2 = glowni.slice(0, 14).concat((oc.guest_stars || o && o.guest_stars || []).slice(0, 12)).filter(function (a) {
+          return a && a.id && !jest[a.id] && (jest[a.id] = 1);
+        });
+        var od = String((serial ? d.first_air_date : d.release_date) || "").slice(0, 4),
+          do_ = serial && d.status && /^(Ended|Canceled)$/.test(d.status) ? String(d.last_air_date || "").slice(0, 4) : "";
+        var nadany = o && o.air_date ? o.air_date.slice(0, 4) : "";
+        return {
+          tmdb: f.id,
+          serial: serial,
+          premiera: (serial ? o && o.air_date || d.first_air_date : d.release_date) || "",
+          lata: !od ? "" : !serial ? od : (do_ && do_ !== od ? od + "–" + do_ : do_ ? od : "od " + od) + (nadany ? " (ten odcinek: " + nadany + ")" : ""),
+          gatunki: (d.genres || []).map(function (g) {
+            return g.name;
+          }).filter(Boolean),
+          tworcy: (serial ? d.created_by || [] : (c.crew || []).filter(function (x) {
+            return x.job === "Director";
+          })).map(function (x) {
+            return x.name;
+          }),
+          osoby: osoby2.map(function (a) {
+            return {
+              id: a.id,
+              name: a.name,
+              character: String(a.character || "").replace(/\s*\(voice\)/gi, " (głos)").trim(),
+              photo: a.profile_path ? TMDB_IMG + "w185" + a.profile_path : null
+            };
+          })
+        };
+      });
+    });
+  }
+  var osoby = {};
+  function osobaKrotko(id) {
+    if (!osoby[id]) {
+      osoby[id] = getJSON(TMDB + "person/" + id + "?api_key=" + encodeURIComponent(tmdbKey()), {
+        quiet: true
+      }).then(function (p) {
+        return {
+          ur: p.birthday || "",
+          zm: p.deathday || ""
+        };
+      });
+      osoby[id].catch(function () {
+        return delete osoby[id];
+      });
+    }
+    return osoby[id];
+  }
   function person(id) {
     return tmdb("person/" + id, {
       language: apiLang(),
@@ -14087,7 +14156,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         })).filter(function (c) {
           var key5 = c.media_type + c.id;
           if (!c.poster_path || seen[key5] || c.media_type !== "movie" && c.media_type !== "tv") return false;
-          if (c.media_type === "tv" && /^(Self|Himself|Herself|Host)\\b/i.test(c.character || "")) return false;
+          if (c.media_type === "tv" && /^(Self|Himself|Herself|Host)\b/i.test(c.character || "")) return false;
           seen[key5] = true;
           return true;
         }).sort(function (a, b) {
@@ -14099,7 +14168,9 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
             name: c.title || c.name,
             poster: TMDB_IMG + "w342" + c.poster_path,
             year: String(c.release_date || c.first_air_date || "").slice(0, 4),
-            role: c.character || c.job || ""
+            role: c.character || c.job || "",
+            glosy: c.vote_count || 0,
+            odcinki: c.episode_count || 0
           };
         });
         return {
@@ -17400,7 +17471,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       return chain;
     });
   }
-  function fromIntroDb(data) {
+  function fromIntroDb(data2) {
     var out = [];
     var map = {
       intro: "intro",
@@ -17408,7 +17479,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       outro: "outro"
     };
     Object.keys(map).forEach(function (k) {
-      var s = data && data[k];
+      var s = data2 && data2[k];
       if (s && isFinite(s.start_sec) && isFinite(s.end_sec) && s.end_sec > s.start_sec) out.push({
         type: map[k],
         start: s.start_sec,
@@ -17418,7 +17489,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     });
     return out;
   }
-  function fromAniSkip(data) {
+  function fromAniSkip(data2) {
     var map = {
       op: "intro",
       "mixed-op": "intro",
@@ -17426,7 +17497,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       ed: "outro",
       "mixed-ed": "outro"
     };
-    return (data && data.found && data.results || []).filter(function (r) {
+    return (data2 && data2.found && data2.results || []).filter(function (r) {
       return map[r.skipType] && r.interval;
     }).map(function (r) {
       return {
@@ -19964,6 +20035,275 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     });
   }
 
+  // src/js/lektor/obsada.js
+  var KEY3 = KEY;
+  function lata(n) {
+    if (n === 1) return "1 rok";
+    var d = n % 10,
+      s = n % 100;
+    return n + (d >= 2 && d <= 4 && (s < 12 || s > 14) ? " lata" : " lat");
+  }
+  function wiek(ur, dzien2) {
+    var a = /^(\d{4})-(\d\d)-(\d\d)/.exec(ur || ""),
+      b = /^(\d{4})-(\d\d)-(\d\d)/.exec(dzien2 || "");
+    if (!a || !b) return null;
+    var w = b[1] - a[1] - (b[2] + b[3] < a[2] + a[3] ? 1 : 0);
+    return w >= 0 && w < 120 ? w : null;
+  }
+  var dzis = function dzis() {
+    var d = /* @__PURE__ */new Date();
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  };
+  var MIES = "stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia".split(" ");
+  var data = function data(x) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(x || "");
+    return m ? +m[3] + " " + MIES[m[2] - 1] + " " + m[1] : "";
+  };
+  var wiekKrotko = function wiekKrotko(p) {
+    var w = wiek(p.ur, p.zm || dzis());
+    if (p.zm) return "† " + p.zm.slice(0, 4) + (w === null ? "" : ", " + lata(w));
+    return w === null ? "" : lata(w);
+  };
+  var role = function role(lista2, tmdb2) {
+    return lista2.filter(function (c) {
+      return c.tmdb !== tmdb2;
+    }).map(function (c) {
+      return {
+        c: c,
+        w: (c.glosy || 0) * (c.type === "tv" && c.odcinki > 0 && c.odcinki < 3 ? 0.05 : 1)
+      };
+    }).sort(function (a, b) {
+      return b.w - a.w;
+    }).slice(0, 24).map(function (x) {
+      return x.c;
+    });
+  };
+  var obraz = function obraz(url2, podpis) {
+    var box2 = h("div.ph", {
+      text: url2 ? "" : podpis
+    });
+    if (url2) {
+      var i = h("img", {
+        src: url2,
+        alt: ""
+      });
+      i.onerror = function () {
+        return box2.textContent = podpis;
+      };
+      box2.appendChild(i);
+    }
+    return box2;
+  };
+  var inicjaly = function inicjaly(n) {
+    return String(n || "?").split(/\s+/).filter(Boolean).map(function (x) {
+      return x[0];
+    }).slice(0, 2).join("").toUpperCase();
+  };
+  function obsada2(o) {
+    var info2 = h("div.ob-info");
+    var rzad = h("div.ob-rzad", {
+      "data-scroll-x": "",
+      "data-group": ""
+    });
+    var el = h("div.p-obsada", null, [info2, rzad]);
+    var klucz2 = null,
+      dane = null,
+      zegar = null,
+      karta = null,
+      zywy = true;
+    var widac = function widac() {
+      return o.root.classList.contains("obsada-on");
+    };
+    function pokaz() {
+      if (!zywy || !dane || !o.video.paused || o.video.ended || !o.mozna()) return;
+      o.root.classList.add("obsada-on");
+    }
+    function schowaj() {
+      clearTimeout(zegar);
+      if (karta) karta.zamknij();
+      var byl = current2();
+      o.root.classList.remove("obsada-on");
+      if (byl && el.contains(byl)) focus(o.pasek);
+    }
+    function rysuj(d) {
+      clear(info2);
+      clear(rzad);
+      rzad.__last = null;
+      rzad.scrollLeft = 0;
+      info2.textContent = [d.lata, d.gatunki.slice(0, 3).join(", "), d.tworcy.length ? (d.serial ? "Twórcy: " : "Reżyseria: ") + d.tworcy.slice(0, 2).join(", ") : ""].filter(Boolean).join("  ·  ");
+      d.osoby.forEach(function (a) {
+        var w = h("div.wi");
+        rzad.appendChild(h("div.cast", {
+          focusable: true,
+          onSelect: function onSelect() {
+            return otworz(a);
+          }
+        }, [obraz(a.photo, inicjaly(a.name)), h("div.nm", {
+          text: a.name
+        }), h("div.ch", {
+          text: a.character
+        }), w]));
+        osobaKrotko(a.id).then(function (p) {
+          return w.textContent = wiekKrotko(p);
+        }).catch(function () {});
+      });
+    }
+    function pauza() {
+      clearTimeout(zegar);
+      zegar = setTimeout(function () {
+        if (!zywy || !o.video.paused || o.video.ended) return;
+        var ep = o.odcinek(),
+          k = o.meta.id + (ep ? ":" + ep.season + ":" + ep.episode : "");
+        if (k === klucz2) return pokaz();
+        klucz2 = k;
+        dane = null;
+        obsada(o.meta.id, ep).then(function (d) {
+          if (!zywy || klucz2 !== k) return;
+          o.log({
+            obsada: d ? d.osoby.length : "brak w bazie"
+          });
+          if (!d || !d.osoby.length) return;
+          dane = d;
+          rysuj(d);
+          pokaz();
+        }).catch(function (e) {
+          if (klucz2 === k) klucz2 = null;
+          o.log({
+            obsada: "błąd",
+            opis: String(e && e.message || e).replace(/api_key=[^&\s]*/g, "api_key=…").slice(0, 120)
+          });
+        });
+      }, 500);
+    }
+    function otworz(a) {
+      if (karta) return;
+      var tresc = h("div.ok-tresc", {
+        text: "Wczytuję…"
+      });
+      var filmy = h("div.ok-filmy", {
+        "data-scroll-x": "",
+        "data-group": ""
+      });
+      var opis = h("div.ok-opis");
+      var wroc = h("div.btn", {
+        focusable: true,
+        text: "Wróć",
+        onSelect: function onSelect() {
+          return zamknij();
+        }
+      });
+      var box2 = h("div.p-osoba", null, [h("div.ok-gora", null, [obraz(a.photo && a.photo.replace("/w185/", "/h632/"), inicjaly(a.name)), h("div.ok-dane", null, [h("div.person-name", {
+        text: a.name
+      }), tresc])]), filmy, opis, wroc]);
+      o.root.appendChild(box2);
+      var warstwa = pushLayer(box2, {
+        onBack: function onBack() {
+          return zamknij();
+        },
+        onKey: function onKey(e) {
+          var k = e.keyCode;
+          if (k === KEY3.PLAY || k === KEY3.PLAYPAUSE) {
+            zamknij();
+            o.graj();
+            return true;
+          }
+          if (k === KEY3.STOP) {
+            zamknij();
+            o.stop();
+            return true;
+          }
+          return false;
+        }
+      });
+      focus(wroc);
+      var otwarta = true;
+      function zamknij() {
+        if (!otwarta) return;
+        otwarta = false;
+        karta = null;
+        popLayer(warstwa);
+        if (box2.parentNode) box2.parentNode.removeChild(box2);
+      }
+      karta = {
+        zamknij: zamknij
+      };
+      person(a.id).then(function (p) {
+        if (!otwarta) return;
+        clear(tresc);
+        var teraz = wiek(p.birthday, p.deathday || dzis()),
+          wtedy = dane && wiek(p.birthday, dane.premiera);
+        var fakty = [];
+        if (a.character) fakty.push("Tutaj gra: " + a.character);
+        if (p.birthday) fakty.push((p.deathday || teraz === null ? "" : "Wiek: " + lata(teraz) + "  ·  ") + "data urodzenia: " + data(p.birthday));
+        if (p.deathday) fakty.push("Data śmierci: " + data(p.deathday) + (teraz === null ? "" : "  ·  wiek: " + lata(teraz)));
+        if (wtedy !== null && dane) fakty.push((dane.serial ? "W dniu premiery odcinka (" : "W dniu premiery filmu (") + dane.premiera.slice(0, 4) + "): " + lata(wtedy));
+        if (p.place) fakty.push("Miejsce urodzenia: " + p.place);
+        if (!fakty.length) fakty.push("Baza nie ma więcej danych o tej osobie.");
+        tresc.appendChild(h("div.person-facts", null, fakty.map(function (f) {
+          return h("div", {
+            text: f
+          });
+        })));
+        if (p.biography) tresc.appendChild(h("div.person-bio", {
+          text: p.biography
+        }));
+        var r = role(p.credits, dane && dane.tmdb);
+        o.log({
+          aktor: a.id,
+          filmy: r.length
+        });
+        r.forEach(function (c) {
+          return filmy.appendChild(h("div.ok-film", {
+            focusable: true,
+            onFocus: function onFocus() {
+              return opis.textContent = c.name + (c.role ? "  ·  jako " + c.role : "");
+            }
+          }, [obraz(c.poster.replace("/w342/", "/w185/"), c.name), h("div.nm", {
+            text: c.name
+          }), h("div.ch", {
+            text: [c.year, c.type === "tv" ? "serial" : ""].filter(Boolean).join(" · ")
+          })]));
+        });
+        if (r.length) {
+          filmy.classList.add("sa");
+          if (current2() === wroc) focus(filmy.firstChild);
+        }
+      }).catch(function () {
+        return otwarta && (tresc.textContent = "Nie udało się wczytać danych aktora. Wróć i spróbuj jeszcze raz.");
+      });
+    }
+    function klawisz(k, cur) {
+      if (!widac()) return false;
+      var w = cur && el.contains(cur);
+      if (k === KEY3.UP && cur === o.pasek) {
+        focus(rzad.__last && rzad.contains(rzad.__last) ? rzad.__last : rzad.firstChild);
+        return true;
+      }
+      if (w && (k === KEY3.DOWN || k === KEY3.BACK || k === KEY3.ESC || k === KEY3.BACKSPACE)) {
+        focus(o.pasek);
+        return true;
+      }
+      return !!w && (k === KEY3.LEFT || k === KEY3.RIGHT) && (move2(k === KEY3.LEFT ? "left" : "right"), true);
+    }
+    rzad.setAttribute("data-trap", "");
+    o.video.addEventListener("pause", pauza);
+    ["play", "playing", "ended"].forEach(function (e) {
+      return o.video.addEventListener(e, schowaj);
+    });
+    return {
+      el: el,
+      klawisz: klawisz,
+      w: function w(cur) {
+        return !!cur && el.contains(cur);
+      },
+      stop: function stop() {
+        zywy = false;
+        clearTimeout(zegar);
+        if (karta) karta.zamknij();
+      }
+    };
+  }
+
   // src/js/views/player.js
   var HIDE_MS = 5e3;
   var SAVE_MS = 15e3;
@@ -20346,6 +20686,26 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     var statsEl = h("div.p-stats");
     statsEl.style.display = "none";
     var el = h("div.view.player", null, [videoNode, nightEl, subsEl, statsEl, overlay2, clockEl, skipBox, undoSkipBox, upNextBox, postBox, spinner, msgEl, ageEl]);
+    var aktorzy = isLive ? null : obsada2({
+      root: el,
+      meta: meta,
+      odcinek: function odcinek() {
+        return opts.isSeries ? video : null;
+      },
+      video: videoEl,
+      mozna: function mozna() {
+        return !cleanLock && !postPlayOn && !upNextBox.classList.contains("show");
+      },
+      pasek: bar,
+      graj: function graj() {
+        return resumePlay(), showControls(bar);
+      },
+      stop: function stop() {
+        return close2();
+      },
+      log: zapis
+    });
+    if (aktorzy) overlay2.appendChild(aktorzy.el);
     var renderer = Renderer(subsEl);
     renderer.stripSDH(settings2.subtitleStripSDH);
     apply3(subsEl, settings2);
@@ -23228,6 +23588,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         nudgeSubs(-1);
         return true;
       }
+      if (aktorzy && controlsOn && seekTarget === null && aktorzy.klawisz(k, cur)) return true;
       switch (k) {
         case KEY.PLAY:
           resumePlay();
@@ -23282,6 +23643,10 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         return true;
       }
       scheduleHide();
+      if (k === KEY.UP && aktorzy && aktorzy.w(cur)) {
+        hideControls();
+        return true;
+      }
       if (cur === bar) {
         if (k === KEY.LEFT) {
           seekBy(-1);
@@ -23339,6 +23704,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       destroy: function destroy() {
         alive = false;
         if (lek) lek.destroy();
+        if (aktorzy) aktorzy.stop();
         pendingErr = null;
         stopCache();
         clearTimeout(undoSkipTimer);
@@ -24324,19 +24690,19 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     if (all3[id] && all3[id].at > Date.now() - WEEK) return Promise.resolve(all3[id].d);
     return getText3(MEG + encodeURIComponent(id) + ".json").then(function (txt) {
       var j = JSON.parse(txt) || {};
-      var data = (j.data || []).filter(function (r) {
+      var data2 = (j.data || []).filter(function (r) {
         return Array.isArray(r);
       });
       var d = type === "episode" ? {
         kind: "exact",
-        rows: toRows(data.filter(function (r) {
+        rows: toRows(data2.filter(function (r) {
           return r.length >= 3;
         }).map(function (r) {
           return [+r[0], rangeOf(r[2]), r[3] ? 1 : 0];
         }))
       } : {
         kind: "arc",
-        rows: data.filter(function (r) {
+        rows: data2.filter(function (r) {
           return r.length >= 5;
         }).map(function (r) {
           return [+r[1] || 0, +r[2] || 0, +r[3] || 0, +r[4] || 0, r[5] ? 1 : 0];
@@ -24701,13 +25067,13 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     var _tryTitle = function tryTitle(i) {
       if (i >= list5.length) return Promise.resolve(fallback);
       return md("manga?title=" + enc(list5[i]) + "&limit=10&order%5Brelevance%5D=desc").then(function (r) {
-        var data = r && r.data || [];
-        var hit = data.find(function (m) {
+        var data2 = r && r.data || [];
+        var hit = data2.find(function (m) {
           return m.attributes && m.attributes.links && String(m.attributes.links.al) === String(anilistId);
         });
         if (hit) return hit.id;
         if (!fallback) {
-          var same = data.find(function (m) {
+          var same = data2.find(function (m) {
             return names(m).some(function (n) {
               return wanted.indexOf(n) >= 0;
             });
@@ -24817,7 +25183,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/lib/bookmarks.js
-  var KEY3 = "bookmarks";
+  var KEY4 = "bookmarks";
   var COLORS3 = [{
     id: "red",
     hex: "#ef4444",
@@ -24841,7 +25207,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     }) || COLORS3[1]).hex;
   };
   var all2 = function all2() {
-    return get(KEY3, {}) || {};
+    return get(KEY4, {}) || {};
   };
   function list3(key5) {
     return (all2()[key5] || []).slice().sort(function (a, b) {
@@ -24862,7 +25228,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       at: Date.now()
     }, mark));
     a[key5] = l.slice(-200);
-    set(KEY3, a);
+    set(KEY4, a);
   }
   function remove(key5, mark) {
     var a = all2();
@@ -24870,7 +25236,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       return !(b.chapterId === mark.chapterId && b.page === mark.page && b.time === mark.time);
     });
     if (!a[key5].length) delete a[key5];
-    set(KEY3, a);
+    set(KEY4, a);
   }
 
   // src/js/lib/paper.js
@@ -31130,10 +31496,10 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/lib/watchlist.js
-  var KEY4 = "watchLater";
+  var KEY5 = "watchLater";
   var MAX2 = 100;
   function list4() {
-    var l = get(KEY4, []);
+    var l = get(KEY5, []);
     return Array.isArray(l) ? l : [];
   }
   function has(id) {
@@ -31162,7 +31528,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         at: Date.now()
       }].concat(cur).slice(0, MAX2);
     }
-    set(KEY4, next);
+    set(KEY5, next);
     return !exists;
   }
 
@@ -33532,11 +33898,11 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/data/franchiseLive.js
-  var KEY5 = "franchiseLive";
+  var KEY6 = "franchiseLive";
   var FRESH = 3 * 864e5;
   var MCU_KEYWORD = "180547";
   function cache8() {
-    return get(KEY5, {}) || {};
+    return get(KEY6, {}) || {};
   }
   function withLive(f) {
     var c = cache8()[f.id];
@@ -33641,7 +34007,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           return !have[it[0]];
         })
       };
-      set(KEY5, all3);
+      set(KEY6, all3);
       return withLive(f);
     }).catch(function () {
       return withLive(f);
@@ -35177,21 +35543,21 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/iptv.js
-  var KEY6 = "iptvSources";
+  var KEY7 = "iptvSources";
   var FAVS2 = "iptvFavs";
   var sources2 = function sources2() {
-    return get(KEY6, []) || [];
+    return get(KEY7, []) || [];
   };
   function saveSource(src) {
     var all3 = sources2().filter(function (x) {
       return x.id !== src.id;
     });
     all3.push(src);
-    set(KEY6, all3);
+    set(KEY7, all3);
     set("iptvActive", src.id);
   }
   function removeSource(id) {
-    set(KEY6, sources2().filter(function (x) {
+    set(KEY7, sources2().filter(function (x) {
       return x.id !== id;
     }));
     if (get("iptvActive", "") === id) set("iptvActive", "");
@@ -36135,11 +36501,11 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       text: f.h ? "" : f.t
     })]);
   }
-  function collectionRows(parent, data) {
-    if (on()) data = data.filter(function (c) {
+  function collectionRows(parent, data2) {
+    if (on()) data2 = data2.filter(function (c) {
       return /kid|family|child/i.test(c.t);
     });
-    return data.map(function (c) {
+    return data2.map(function (c) {
       var row3 = h("div.row.nc-row", {
         "data-anchor": "30"
       });
@@ -36392,16 +36758,16 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   var timer = null;
   var before = null;
   var host = null;
-  function _onKey(e, KEY7) {
+  function _onKey(e, KEY8) {
     if (!box) return false;
     var k = e.keyCode;
     var onCard = box.contains(current2());
-    if (k === KEY7.BACK || k === KEY7.ESC || k === KEY7.BACKSPACE) {
+    if (k === KEY8.BACK || k === KEY8.ESC || k === KEY8.BACKSPACE) {
       close();
       return true;
     }
     if (!onCard) return false;
-    if (k === KEY7.UP) {
+    if (k === KEY8.UP) {
       close();
       return true;
     }
@@ -36409,19 +36775,19 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     var rtl = document.documentElement.dir === "rtl";
     var cur = current2();
     if (rtl) {
-      if (k === KEY7.RIGHT && cur === btns[0]) {
+      if (k === KEY8.RIGHT && cur === btns[0]) {
         close();
         return true;
       }
-      if (k === KEY7.LEFT && cur === btns[btns.length - 1]) return true;
+      if (k === KEY8.LEFT && cur === btns[btns.length - 1]) return true;
     } else {
-      if (k === KEY7.LEFT && cur === btns[0]) {
+      if (k === KEY8.LEFT && cur === btns[0]) {
         close();
         return true;
       }
-      if (k === KEY7.RIGHT && cur === btns[btns.length - 1]) return true;
+      if (k === KEY8.RIGHT && cur === btns[btns.length - 1]) return true;
     }
-    if (k === KEY7.DOWN) return true;
+    if (k === KEY8.DOWN) return true;
     return false;
   }
   function close() {
@@ -37140,10 +37506,10 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
           if (!hasTmdb()) box2.appendChild(h("div.nc-hint", {
             text: t("Coloque sua chave TMDB (Ajustes → Integrações) para ver as coleções da tela inicial.")
           }));
-          load6("home").then(function (data) {
+          load6("home").then(function (data2) {
             if (!alive()) return;
             var HOME_SKIP = ["Legendary Directors", "Actors", "Film Collections", "Networks"];
-            var list5 = collectionRows(box2, data.filter(function (c) {
+            var list5 = collectionRows(box2, data2.filter(function (c) {
               return HOME_SKIP.indexOf(c.t) < 0;
             })).map(function (x) {
               return Object.assign(x, {
@@ -37833,8 +38199,8 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
         var box2 = h("div");
         rows2.appendChild(box2);
         var groups = type === "movie" ? MOVIE_GROUPS : SERIES_GROUPS;
-        load6("home").then(function (data) {
-          var list5 = collectionRows(box2, data.filter(function (c) {
+        load6("home").then(function (data2) {
+          var list5 = collectionRows(box2, data2.filter(function (c) {
             return groups.indexOf(c.t) >= 0;
           })).map(function (x) {
             return Object.assign(x, {
@@ -37963,7 +38329,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2027-01-01T15:34:10.775Z";
+  var BUILD = "2027-01-01T17:55:48.921Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {

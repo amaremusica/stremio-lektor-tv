@@ -37,6 +37,7 @@ import * as seekr from '../api/seekr.js';
 import { pinDialog } from './profiles.js';
 import { askRating } from './rating.js';
 import * as lektor from '../lektor/stremio.js';
+import { obsada } from '../lektor/obsada.js';
 
 const HIDE_MS = 5000;
 const SAVE_MS = 15000;
@@ -188,6 +189,22 @@ function PlayerView(opts) {
   const statsEl = h('div.p-stats');
   statsEl.style.display = 'none';
   const el = h('div.view.player', null, [videoNode, nightEl, subsEl, statsEl, overlay, clockEl, skipBox, undoSkipBox, upNextBox, postBox, spinner, msgEl, ageEl]);
+
+  // Po zatrzymaniu: aktorzy nad paskiem filmu.
+  const aktorzy = isLive
+    ? null
+    : obsada({
+        root: el,
+        meta: meta,
+        odcinek: () => (opts.isSeries ? video : null),
+        video: videoEl,
+        mozna: () => !cleanLock && !postPlayOn && !upNextBox.classList.contains('show'),
+        pasek: bar,
+        graj: () => (resumePlay(), showControls(bar)),
+        stop: () => close(),
+        log: lektor.zapis,
+      });
+  if (aktorzy) overlay.appendChild(aktorzy.el);
 
   const renderer = subs.Renderer(subsEl);
   renderer.stripSDH(settings.subtitleStripSDH);
@@ -2786,6 +2803,7 @@ function PlayerView(opts) {
       nudgeSubs(-1);
       return true;
     }
+    if (aktorzy && controlsOn && seekTarget === null && aktorzy.klawisz(k, cur)) return true;
     switch (k) {
       case KEY.PLAY:
         resumePlay();
@@ -2848,6 +2866,10 @@ function PlayerView(opts) {
       return true;
     }
     scheduleHide();
+    if (k === KEY.UP && aktorzy && aktorzy.w(cur)) {
+      hideControls();
+      return true;
+    }
     if (cur === bar) {
       if (k === KEY.LEFT) {
         seekBy(-1);
@@ -2907,6 +2929,7 @@ function PlayerView(opts) {
     destroy: () => {
       alive = false;
       if (lek) lek.destroy();
+      if (aktorzy) aktorzy.stop();
       pendingErr = null;
       stopCache();
       clearTimeout(undoSkipTimer);
