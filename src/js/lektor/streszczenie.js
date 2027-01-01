@@ -13,7 +13,7 @@ export function minione(cues, t) {
   const out = [];
   (cues || []).forEach((c) => {
     if (c.end > t) return;
-    const x = czysc(c.text);
+    const x = czysc(c.text).replace(/\u2024/g, '.');
     if (x && x !== out[out.length - 1]) out.push(x);
   });
   return out;

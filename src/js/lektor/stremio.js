@@ -4,6 +4,7 @@ import './glos.js';
 import './miary.js';
 import * as store from '../lib/store.js';
 import { toast } from '../ui.js';
+import { znaki, liczby, poAngielsku } from './wymowa.js';
 
 const L = window.Lektor;
 export const BASE = 'http://127.0.0.1:8098'; // service/lektor-service.js na telewizorze
@@ -41,7 +42,8 @@ export function czysc(text) {
     if (out && talk && !/[.!?…]$/.test(out)) out += '.';
     out += (out ? ' ' : '') + x;
   });
-  return /[\p{L}\d]/u.test(out) ? out.replace(/\s+/g, ' ') : '';
+  out = znaki(out);
+  return /[\p{L}\d]/u.test(out) ? out : '';
 }
 
 // Stopy, funty i mile na metry, kilogramy i kilometry. Gotowe zdania pamiętamy, bo przy tłumaczeniu lista wraca co chwilę.
@@ -82,7 +84,7 @@ export function zdania(cues, offset) {
     prev = t;
     list.push({ s: Math.max(0, s), d: c.end - c.start, t: t });
   });
-  return razem(miary(L.sentences(list)).map((x) => Object.assign(x, { t: wymowa(x.t.replace(/^[-–—\s]+/, '')) })));
+  return razem(miary(L.sentences(list)).map((x) => Object.assign(x, { t: poAngielsku(wymowa(liczby(x.t.replace(/^[-–—\s]+/, '')))) })));
 }
 
 // Głos Google sam dobrze odmienia prawie wszystkie liczby (daty, godziny z minutami, wieki, kwoty).
