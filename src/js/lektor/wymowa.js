@@ -71,7 +71,25 @@ export function liczby(t) {
     .replace(/(?<![\d/])24\/7(?![\d/])/g, '24 na 7');
 }
 
+// Odmienione imiona. Podstawową formę (Rebecca, Felicia, Michael) głos czyta dobrze sam, a polskie końcówki dosłownie:
+// „Felici”, „Rebecci”, „Jessicę” przez „c”. Lista jest zamknięta, żeby nie ruszać zwykłych słów.
+const IMIE_KA = /(?<![\p{L}\d])(Rebe|Jessi|Moni|Veroni|Eri|Bian|Blan|Angeli|Frances|Domini)c{1,2}(i|y|e|ę|ą|o)(?!\p{L})/gu;
+const IMIE_CJA = /(?<![\p{L}\d])(Feli|Patri|Ali)ci(i|e|ę|ą|o)?(?!\p{L})/gu;
+const MESKIE = { Charli: ['Czarli', 'ego|emu|m|em'], Jack: ['Dżek', 'a|owi|iem|u'], Jake: ['Dżejk', 'a|owi|iem|em|u'], Mik: ['Majk', 'iem'], George: ['Dżordż', 'a|owi|em|u'], Georg: ['Dżordż', 'em'] };
+const ME = new RegExp('(?<![\\p{L}\\d])(?:' + Object.keys(MESKIE).map((k) => '(' + k + ")'?(" + MESKIE[k][1] + ')').join('|') + ')(?!\\p{L})', 'gu');
+export function imiona(t) {
+  return t
+    .replace(IMIE_KA, (c, r, k) => r + (k === 'e' ? 'ce' : 'k' + (k === 'y' ? 'i' : k)))
+    .replace(IMIE_CJA, (c, r, k) => r + 'cj' + (!k ? 'i' : k === 'e' ? 'ę' : k))
+    .replace(ME, (c, ...g) => {
+      const i = g.findIndex((x, n) => n % 2 === 0 && typeof x === 'string');
+      const nowe = MESKIE[g[i]][0];
+      const k = g[i + 1];
+      return nowe + (k === 'em' && /k$/.test(nowe) ? 'iem' : nowe === 'Czarli' && k === 'em' ? 'm' : k);
+    });
+}
+
 // Ostatni krok przed głosem.
 export function poAngielsku(t) {
-  return t.replace(SK, (c, k) => SKROTY[k]).replace(NZ, (c, k) => NAZWY[k]).replace(/\u2024/g, '.');
+  return imiona(t).replace(SK, (c, k) => SKROTY[k]).replace(NZ, (c, k) => NAZWY[k]).replace(/\u2024/g, '.');
 }
