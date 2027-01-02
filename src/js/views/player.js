@@ -2773,7 +2773,13 @@ function PlayerView(opts) {
     if (meta.id === 'dev' || isLive) return; // test / live TV: the library is not touched
     watched.record(video.id, videoEl.currentTime / d);
     tracker.onProgress(videoEl.currentTime / d);
-    stremio.saveProgress(meta, video.id, videoEl.currentTime * 1000, d * 1000, delta);
+    const nv = opts.isSeries ? nextVideo() : null;
+    const wyszedl = nv && !(Date.parse(nv.released) > Date.now()); // odcinka przed premierą nie proponujemy
+    const outro = wyszedl && segments.find((s) => s.type === 'outro');
+    stremio.saveProgress(meta, video.id, videoEl.currentTime * 1000, d * 1000, delta, {
+      nastepny: wyszedl ? nv.id : null,
+      obejrzany: !!outro && outro.start > d * 0.8 && videoEl.currentTime >= outro.start,
+    });
   }
 
   // ---------- Teclas ----------

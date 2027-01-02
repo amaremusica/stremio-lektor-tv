@@ -222,7 +222,8 @@ export function isInLibrary(id) {
 }
 
 // Progresso de reprodução: chamado pelo player periodicamente.
-export function saveProgress(meta, videoId, timeMs, durationMs, deltaWatchedMs) {
+// koniec: { nastepny: id następnego odcinka albo null, obejrzany: napisy końcowe już lecą }
+export function saveProgress(meta, videoId, timeMs, durationMs, deltaWatchedMs, koniec) {
   const existing = libraryItem(meta.id);
   const item = existing ? clone(existing) : newLibraryItem(meta);
   const s = item.state;
@@ -241,7 +242,18 @@ export function saveProgress(meta, videoId, timeMs, durationMs, deltaWatchedMs) 
     s.timesWatched = (s.timesWatched || 0) + 1;
   }
   // Perto do fim: tira do "continuar assistindo".
-  if (s.duration > 0 && s.timeOffset > s.duration * 0.95) s.timeOffset = 0;
+  const k = koniec || {};
+  if (s.duration > 0 && (s.timeOffset > s.duration * 0.95 || k.obejrzany)) {
+    s.timeOffset = 0;
+    if (k.nastepny) {
+      // serial zostaje w „Oglądaj dalej” z następnym odcinkiem (tak samo zapisuje to Stremio)
+      s.video_id = k.nastepny;
+      s.timeOffset = 1;
+      s.duration = 0;
+      s.timeWatched = 0;
+      s.flaggedWatched = 0;
+    }
+  }
   if (!item.name && meta.name) item.name = meta.name;
   if (!item.poster && meta.poster) item.poster = meta.poster;
   item._mtime = nowIso();

@@ -11236,7 +11236,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
     var it = libraryItem(id);
     return !!(it && !it.removed);
   }
-  function saveProgress(meta, videoId, timeMs, durationMs, deltaWatchedMs) {
+  function saveProgress(meta, videoId, timeMs, durationMs, deltaWatchedMs, koniec) {
     var existing = libraryItem(meta.id);
     var item2 = existing ? clone(existing) : newLibraryItem(meta);
     var s = item2.state;
@@ -11254,7 +11254,17 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       s.flaggedWatched = 1;
       s.timesWatched = (s.timesWatched || 0) + 1;
     }
-    if (s.duration > 0 && s.timeOffset > s.duration * 0.95) s.timeOffset = 0;
+    var k = koniec || {};
+    if (s.duration > 0 && (s.timeOffset > s.duration * 0.95 || k.obejrzany)) {
+      s.timeOffset = 0;
+      if (k.nastepny) {
+        s.video_id = k.nastepny;
+        s.timeOffset = 1;
+        s.duration = 0;
+        s.timeWatched = 0;
+        s.flaggedWatched = 0;
+      }
+    }
     if (!item2.name && meta.name) item2.name = meta.name;
     if (!item2.poster && meta.poster) item2.poster = meta.poster;
     item2._mtime = nowIso();
@@ -24595,7 +24605,15 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
       if (meta.id === "dev" || isLive) return;
       record(video.id, videoEl.currentTime / d);
       onProgress(videoEl.currentTime / d);
-      saveProgress(meta, video.id, videoEl.currentTime * 1e3, d * 1e3, delta);
+      var nv = opts.isSeries ? nextVideo() : null;
+      var wyszedl = nv && !(Date.parse(nv.released) > Date.now());
+      var outro = wyszedl && segments.find(function (s) {
+        return s.type === "outro";
+      });
+      saveProgress(meta, video.id, videoEl.currentTime * 1e3, d * 1e3, delta, {
+        nastepny: wyszedl ? nv.id : null,
+        obejrzany: !!outro && outro.start > d * 0.8 && videoEl.currentTime >= outro.start
+      });
     }
     function onKey2(e) {
       var k = e.keyCode;
@@ -39495,7 +39513,7 @@ function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == 
   }
 
   // src/js/api/update.js
-  var BUILD = "2027-01-02T19:26:23.803Z";
+  var BUILD = "2027-01-02T20:12:35.290Z";
 
   // src/js/views/login.js
   function openLogin(onDone) {
